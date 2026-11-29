@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+@theme {
+  --color-jet: #0a0a0f;
+  --color-jet-2: #12121a;
+  --color-jet-3: #1a1a26;
+  --color-cyan-electric: #00f0ff;
+  --color-amethyst: #7b3fe4;
+  --color-amethyst-soft: #a77bff;
+  --color-line: #262636;
+
+  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+body {
+  @apply bg-jet text-white font-sans antialiased;
+  background-image:
+    radial-gradient(60rem 30rem at 10% -10%, rgba(123,63,228,.18), transparent),
+    radial-gradient(50rem 30rem at 100% 0%, rgba(0,240,255,.10), transparent);
+}
+
+.glass { @apply bg-jet-2/70 backdrop-blur-xl border border-line rounded-2xl; }
+
+.btn-primary {
+  @apply px-5 py-2.5 rounded-xl font-medium text-jet transition
+         bg-gradient-to-r from-cyan-electric to-amethyst-soft
+         hover:shadow-[0_0_24px_rgba(0,240,255,.45)] disabled:opacity-60;
+}
+
+input, select, textarea { color-scheme: dark; }
