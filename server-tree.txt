@@ -1,0 +1,43 @@
+Folder PATH listing for volume Windows-SSD
+Volume serial number is EC39-05A9
+C:\USERS\KIIT0001\DESKTOP\MEDISYNC-HMS\SERVER\SRC
+|   app.js
+|   index.js
+|   
++---config
+|       env.js
+|       prisma.js
+|       
++---controllers
+|       admin.controller.js
+|       auth.controller.js
+|       doctor.controller.js
+|       patient.controller.js
+|       
++---middleware
+|       auth.js
+|       csrf.js
+|       errors.js
+|       rateLimit.js
+|       validateId.js
+|       
++---routes
+|       admin.routes.js
+|       auth.routes.js
+|       doctor.routes.js
+|       patient.routes.js
+|       
++---services
+|       slots.js
+|       
+\---utils
+        audit.js
+        dates.js
+        http.js
+        passwords.js
+        present.js
+        profiles.js
+        token.js
+        tokens.js
+        validators.js
+        

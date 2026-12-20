@@ -1,0 +1,71 @@
+Folder PATH listing for volume Windows-SSD
+Volume serial number is EC39-05A9
+C:\USERS\KIIT0001\DESKTOP\MEDISYNC-HMS\CLIENT\SRC
+|   App.jsx
+|   index.css
+|   main.jsx
+|   
++---assets
+|       hero.png
+|       react.svg
+|       vite.svg
+|       
++---components
+|   |   CrudPage.jsx
+|   |   PrescriptionView.jsx
+|   |   ProtectedRoute.jsx
+|   |   
+|   +---layout
+|   |       AuthLayout.jsx
+|   |       DashboardLayout.jsx
+|   |       
+|   \---ui
+|           Badge.jsx
+|           Field.jsx
+|           Hero.jsx
+|           Modal.jsx
+|           PageHeader.jsx
+|           Select.jsx
+|           Spinner.jsx
+|           StatCard.jsx
+|           Tabs.jsx
+|           TextArea.jsx
+|           
++---context
+|       AuthContext.jsx
+|       
++---lib
+|       api.js
+|       format.js
+|       printRx.js
+|       
+\---pages
+    |   Welcome.jsx
+    |   
+    +---admin
+    |       AdminDashboard.jsx
+    |       Appointments.jsx
+    |       AuditLog.jsx
+    |       Billing.jsx
+    |       Doctors.jsx
+    |       Patients.jsx
+    |       Staff.jsx
+    |       
+    +---auth
+    |       Login.jsx
+    |       Register.jsx
+    |       
+    +---doctor
+    |       DoctorDashboard.jsx
+    |       MyPatients.jsx
+    |       Prescriptions.jsx
+    |       Schedule.jsx
+    |       WritePrescription.jsx
+    |       
+    \---patient
+            Bills.jsx
+            BookAppointment.jsx
+            MyAppointments.jsx
+            PatientDashboard.jsx
+            Prescriptions.jsx
+            
