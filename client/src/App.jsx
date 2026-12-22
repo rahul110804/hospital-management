@@ -26,6 +26,7 @@ import Schedule from "./pages/doctor/Schedule";
 import MyPatients from "./pages/doctor/MyPatients";
 import WritePrescription from "./pages/doctor/WritePrescription";
 import DoctorPrescriptions from "./pages/doctor/Prescriptions";
+import ScanPrescription from "./pages/doctor/ScanPrescription";
 
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
@@ -86,6 +87,7 @@ export default function App() {
           <Route path="/doctor/patients" element={<MyPatients />} />
           <Route path="/doctor/prescriptions" element={<DoctorPrescriptions />} />
           <Route path="/doctor/prescriptions/new" element={<WritePrescription />} />
+          <Route path="/doctor/prescriptions/scan" element={<ScanPrescription />} />
         </Route>
 
         {/* Patient */}
