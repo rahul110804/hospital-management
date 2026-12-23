@@ -39,3 +39,21 @@ If this wasn't you, contact your clinic administrator immediately.`,
     <p style="margin:0 0 16px;">Your MediSync password was changed on ${esc(when)}. You were signed out of all devices.</p>
     <p style="margin:0;color:#fda4af;">If this wasn't you, contact your clinic administrator immediately.</p>`),
 });
+
+export const verificationEmail = ({ name, link, minutes }) => ({
+  subject: "Verify your MediSync email address",
+  text: `Hi ${name},
+
+Welcome to MediSync HMS! Please verify your email address by clicking the link below (valid for ${minutes} minutes):
+
+${link}
+
+If you didn't create this account, you can ignore this email.`,
+  html: shell(`
+    <p style="margin:0 0 16px;">Hi ${esc(name)},</p>
+    <p style="margin:0 0 20px;">Welcome to MediSync HMS! Please verify your email address to activate your account. This link is valid for ${minutes} minutes.</p>
+    <p style="margin:0 0 20px;"><a href="${link}" style="display:inline-block;background:#00f0ff;color:#0a0a0f;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px;">Verify email address</a></p>
+    <p style="margin:0 0 8px;color:#94a3b8;font-size:12px;">Or paste this into your browser:</p>
+    <p style="margin:0 0 20px;word-break:break-all;color:#a77bff;font-size:12px;">${link}</p>
+    <p style="margin:0;color:#94a3b8;font-size:12px;">If you didn't create this account, ignore this email.</p>`),
+});
