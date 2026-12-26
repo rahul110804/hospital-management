@@ -64,6 +64,12 @@ enum RxSource {
   ocr
 }
 
+enum ScanStatus {
+  draft
+  verified
+  expired
+}
+
 model User {
   id                String     @id @default(uuid()) @db.Uuid
   email             String     @unique
@@ -86,6 +92,8 @@ model User {
   doctor              Doctor?
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  mfaBackupCodes      MfaBackupCode[]
 
   @@map("users")
 }
@@ -120,6 +128,35 @@ model PasswordResetToken {
 
   @@index([userId, createdAt])
   @@map("password_reset_tokens")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  ip        String?
+  userAgent String?   @map("user_agent")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("email_verification_tokens")
+}
+
+model MfaBackupCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("mfa_backup_codes")
 }
 
 model Patient {
@@ -291,6 +328,8 @@ model Prescription {
   doctor      Doctor             @relation(fields: [doctorId], references: [id])
   appointment Appointment?       @relation(fields: [appointmentId], references: [id])
   items       PrescriptionItem[]
+  scan        PrescriptionScan?
+  rxAccuracy  RxAccuracy?
 
   @@index([patientId, createdAt])
   @@index([doctorId, createdAt])
@@ -314,6 +353,72 @@ model PrescriptionItem {
 
   @@index([prescriptionId])
   @@map("prescription_items")
+}
+
+model PrescriptionScan {
+  id               String   @id @default(uuid()) @db.Uuid
+  prescriptionId   String   @unique @map("prescription_id") @db.Uuid
+  status           ScanStatus @default(draft)
+  imageUrl         String?  @map("image_url")
+  provider         String   @default("cloudflare")
+  model            String   @default("@cf/meta/llama-3.2-11b-vision-instruct")
+  // Raw AI output stored server-side (never shown raw to patient).
+  rawAiOutput      Json?    @map("raw_ai_output")
+  patientNameMatch Boolean? @map("patient_name_match")
+  confidenceScore  Float?   @map("confidence_score")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(3)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  items        PrescriptionScanItem[]
+  rxAccuracy   RxAccuracy?
+
+  @@index([prescriptionId])
+  @@index([status])
+  @@index([expiresAt])
+  @@map("prescription_scans")
+}
+
+model PrescriptionScanItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  scanId         String  @map("scan_id") @db.Uuid
+  name           String
+  dosage         String  @default("")
+  frequency      String  @default("")
+  duration       String  @default("")
+  notes          String  @default("")
+  ocrConfidence  Float?  @map("ocr_confidence")
+  position       Int     @default(0)
+  // Review enforcement fields
+  needsReview    Boolean @default(true) @map("needs_review")
+  userConfirmed  Boolean @default(false) @map("user_confirmed")
+  originalName   String? @map("original_name")
+  editedByUser   Boolean @default(false) @map("edited_by_user")
+
+  scan           PrescriptionScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+  @@map("prescription_scan_items")
+}
+
+model RxAccuracy {
+  id              String   @id @default(uuid()) @db.Uuid
+  scanId          String   @unique @map("scan_id") @db.Uuid
+  prescriptionId  String?  @unique @map("prescription_id") @db.Uuid
+  // Counts compared against the doctor's confirmed review
+  editedCount     Int      @default(0) @map("edited_count")
+  addedCount      Int      @default(0) @map("added_count")
+  removedCount    Int      @default(0) @map("removed_count")
+  matchRate       Float?   @map("match_rate")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  scan         PrescriptionScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  prescription Prescription?     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+  @@index([prescriptionId])
+  @@map("rx_accuracy")
 }
 
 model Invoice {

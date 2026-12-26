@@ -6,6 +6,8 @@ export const RX_INC = {
   items: { orderBy: { position: "asc" } },
   doctor: { include: { user: USER_NAME } },
   patient: { include: { user: USER_NAME } },
+  scan: { include: { items: true } },
+  rxAccuracy: true,
 };
 
 // Money is stored as integer paise; the API still speaks rupees for now.
@@ -74,15 +76,38 @@ export const presentRx = (r) =>
     notes: r.notes,
     status: r.status,
     source: r.source,
+    imageUrl: r.imageUrl,
+    verifiedByUserId: r.verifiedByUserId,
+    verifiedAt: r.verifiedAt,
     createdAt: r.createdAt,
     doctor: presentDoctor(r.doctor),
     patient: presentPatient(r.patient),
+    scan: r.scan
+      ? {
+          id: r.scan.id,
+          status: r.scan.status,
+          confidenceScore: r.scan.confidenceScore,
+          patientNameMatch: r.scan.patientNameMatch,
+          model: r.scan.model,
+          provider: r.scan.provider,
+          createdAt: r.scan.createdAt,
+        }
+      : null,
+    accuracy: r.rxAccuracy
+      ? {
+          editedCount: r.rxAccuracy.editedCount,
+          addedCount: r.rxAccuracy.addedCount,
+          removedCount: r.rxAccuracy.removedCount,
+          matchRate: r.rxAccuracy.matchRate,
+        }
+      : null,
     medicines: r.items.map((i) => ({
       name: i.name,
       dosage: i.dosage,
       frequency: i.frequency,
       duration: i.duration,
       notes: i.notes,
+      ocrConfidence: i.ocrConfidence,
     })),
   };
 

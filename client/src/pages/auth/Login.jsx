@@ -50,7 +50,12 @@ export default function Login() {
 
     setSubmitting(true);
     try {
-      const loggedInUser = await login(email, password);
+      const res = await login(email, password);
+      if (res && res.mfaRequired) {
+        navigate("/mfa-verify", { state: { userId: res.userId } });
+        return;
+      }
+      const loggedInUser = res;
       const intendedPath = location.state?.from?.pathname;
       const defaultPath = roleHomePath(loggedInUser.role);
       const destination =

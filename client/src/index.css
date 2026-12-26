@@ -10,7 +10,8 @@
   --color-line: #262636;
 
   --font-display: "Space Grotesk", sans-serif;
-  --font-sans: "Inter", sans-serif;
+  --font-serif-display: "Instrument Serif", serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
 }
 

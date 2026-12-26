@@ -53,9 +53,12 @@ export const register = async (req, res) => {
     },
   });
 
-  await startSession(req, res, user);
+  // Send verification email instead of auto-login
+  const { sendVerificationLink } = await import("./emailVerification.controller.js");
+  await sendVerificationLink(user, req);
+
   audit(req, "auth.register", "user", user.id, null, user);
-  res.status(201).json({ user: publicUser(user) });
+  res.status(201).json({ message: "Account created successfully. Please check your email to verify your address before signing in." });
 };
 
 const loginSchema = z.object({ email: emailSchema, password: z.string().min(1).max(200) });
@@ -93,6 +96,24 @@ export const login = async (req, res) => {
   }
 
   if (user.status !== "active") return res.status(403).json({ message: "Account is not active" });
+
+  // Require email verification before login
+  if (!user.emailVerifiedAt) {
+    audit(req, "auth.login_unverified_email", "user", user.id, null, user);
+    return res.status(403).json({ message: "Please verify your email address before signing in. Check your inbox for the verification link." });
+  }
+
+  // Check if MFA is required for admin/doctor
+  const requiresMfa = (user.role === "admin" || user.role === "doctor") && user.mfaEnabled;
+  if (requiresMfa) {
+    // Don't create session yet, require MFA verification first
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+    audit(req, "auth.login_mfa_required", "user", user.id, null, user);
+    return res.json({ mfaRequired: true, userId: user.id });
+  }
 
   await prisma.user.update({
     where: { id: user.id },
