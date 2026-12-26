@@ -1,4 +1,9 @@
 import axios from "axios";
+import {
+  getAccessToken,
+  getActiveOrganizationId,
+  getActiveBranchId,
+} from "../context/AuthContext";
 
 const api = axios.create({
   baseURL: "/api",
@@ -6,6 +11,23 @@ const api = axios.create({
   headers: {
     "X-Requested-With": "medisync",
   },
+});
+
+// Request interceptor: attach Authorization: Bearer <accessToken> and tenant context headers
+api.interceptors.request.use((config) => {
+  const token = getAccessToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  const orgId = getActiveOrganizationId();
+  const branchId = getActiveBranchId();
+  if (orgId) {
+    config.headers["x-organization-id"] = orgId;
+  }
+  if (branchId) {
+    config.headers["x-branch-id"] = branchId;
+  }
+  return config;
 });
 
 let refreshingPromise = null;

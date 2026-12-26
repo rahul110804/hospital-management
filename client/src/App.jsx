@@ -5,6 +5,7 @@ import { GuestRoute, ProtectedRoute } from "./components/ProtectedRoute";
 import { roleHomePath } from "./lib/api";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import Login from "./pages/auth/Login";
+import Landing from "./pages/Landing";
 import Register from "./pages/auth/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ChangePassword from "./pages/ChangePassword";
@@ -65,7 +66,7 @@ export default function App() {
         }}
       />
       <Routes>
-        <Route path="/" element={<RootRedirect />} />
+        <Route path="/" element={<Landing />} />
 
         <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
         <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />

@@ -9,6 +9,46 @@ export const useAuth = () => {
   return ctx;
 };
 
+// In-memory access token storage (not persisted to localStorage/sessionStorage for security)
+let accessToken = null;
+
+export function setAccessToken(token) {
+  accessToken = token;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function clearAccessToken() {
+  accessToken = null;
+}
+
+// Tenant/organization context storage (in-memory, not persisted)
+let activeOrganizationId = null;
+let activeBranchId = null;
+
+export function setActiveOrganizationId(id) {
+  activeOrganizationId = id;
+}
+
+export function getActiveOrganizationId() {
+  return activeOrganizationId;
+}
+
+export function setActiveBranchId(id) {
+  activeBranchId = id;
+}
+
+export function getActiveBranchId() {
+  return activeBranchId;
+}
+
+export function clearTenantContext() {
+  activeOrganizationId = null;
+  activeBranchId = null;
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -16,9 +56,15 @@ export function AuthProvider({ children }) {
   const checkSession = useCallback(async () => {
     try {
       const { data } = await api.get("/auth/me");
-      setUser(data.user || null);
+      const u = data.user || null;
+      setUser(u);
+      // Restore tenant context from the user record (set by protect middleware / context switch)
+      setActiveOrganizationId(u?.activeOrganizationId ?? null);
+      setActiveBranchId(u?.activeBranchId ?? null);
     } catch {
       setUser(null);
+      clearAccessToken();
+      clearTenantContext();
     } finally {
       setLoading(false);
     }
@@ -37,7 +83,13 @@ export function AuthProvider({ children }) {
     if (data.mfaRequired) {
       return { mfaRequired: true, userId: data.userId };
     }
+    // Store access token in memory
+    if (data.accessToken) {
+      setAccessToken(data.accessToken);
+    }
     setUser(data.user);
+    setActiveOrganizationId(data.user?.activeOrganizationId ?? null);
+    setActiveBranchId(data.user?.activeBranchId ?? null);
     return data.user;
   }, []);
 
@@ -59,14 +111,33 @@ export function AuthProvider({ children }) {
       // Ignore network/logout errors and clear local state anyway
     } finally {
       setUser(null);
+      clearAccessToken();
+      clearTenantContext();
     }
   }, []);
 
   const verifyMfa = useCallback(async (userId, code) => {
     const { data } = await api.post("/auth/mfa/verify-login", { userId, code });
+    if (data.accessToken) {
+      setAccessToken(data.accessToken);
+    }
     setUser(data.user);
+    setActiveOrganizationId(data.user?.activeOrganizationId ?? null);
+    setActiveBranchId(data.user?.activeBranchId ?? null);
     return data.user;
   }, []);
+
+  const switchContext = useCallback(async (organizationId, branchId) => {
+    const { data } = await api.post("/admin/context", {
+      organizationId,
+      branchId,
+    });
+    setActiveOrganizationId(data.context?.activeOrganizationId ?? organizationId ?? null);
+    setActiveBranchId(data.context?.activeBranchId ?? branchId ?? null);
+    // Refresh user record to reflect the new active context
+    await checkSession();
+    return data.context;
+  }, [checkSession]);
 
   const getMfaStatus = useCallback(async () => {
     const { data } = await api.get("/auth/mfa/status");
@@ -95,6 +166,8 @@ export function AuthProvider({ children }) {
 
   const changePassword = useCallback(async (currentPassword, newPassword) => {
     const { data } = await api.post("/auth/change-password", { currentPassword, newPassword });
+    // Change password logs out all sessions - clear token
+    clearAccessToken();
     return data;
   }, []);
 
@@ -136,6 +209,8 @@ export function AuthProvider({ children }) {
         sendVerificationEmail,
         verifyEmail,
         resendVerificationEmail,
+        // Tenant context
+        switchContext,
       }}
     >
       {children}

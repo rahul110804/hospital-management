@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../lib/api";
+import { Building2, GitBranch } from "lucide-react";
 
 const NAV_BY_ROLE = {
   admin: [
@@ -57,9 +59,42 @@ const SETTINGS_NAV = {
 };
 
 export default function DashboardLayout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, logout, switchContext } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [orgs, setOrgs] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [selectedOrg, setSelectedOrg] = useState(user?.activeOrganizationId ?? null);
+  const [selectedBranch, setSelectedBranch] = useState(user?.activeBranchId ?? null);
+  const [switching, setSwitching] = useState(false);
+
+  const loadOrgs = useCallback(async () => {
+    if (user?.role !== "admin") return;
+    try {
+      const { data } = await api.get("/admin/organizations");
+      setOrgs(data.organizations || []);
+    } catch {
+      setOrgs([]);
+    }
+  }, [user?.role]);
+
+  const loadBranches = useCallback(async (orgId) => {
+    if (!orgId) { setBranches([]); return; }
+    try {
+      const { data } = await api.get("/admin/branches", { params: { organizationId: orgId } });
+      setBranches(data.branches || []);
+    } catch {
+      setBranches([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOrgs();
+  }, [loadOrgs]);
+
+  useEffect(() => {
+    if (selectedOrg) loadBranches(selectedOrg);
+  }, [selectedOrg, loadBranches]);
 
   const role = user?.role || "patient";
   const navItems = NAV_BY_ROLE[role] || NAV_BY_ROLE.patient;
@@ -179,7 +214,7 @@ export default function DashboardLayout({ children }) {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 px-4 sm:px-6 border-b border-white/10 bg-[#0a0a0f]/80 backdrop-blur-md flex items-center justify-between lg:justify-end sticky top-0 z-20">
+        <header className="h-16 px-4 sm:px-6 border-b border-white/10 bg-[#0a0a0f]/80 backdrop-blur-md flex items-center justify-between lg:justify-end gap-3 sticky top-0 z-20">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -188,6 +223,55 @@ export default function DashboardLayout({ children }) {
             <Menu className="h-4 w-4 text-[#00f0ff]" />
             <span>Menu</span>
           </button>
+
+          {user?.role === "admin" && (
+            <div className="hidden sm:flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-[#a77bff]" />
+              <select
+                value={selectedOrg ?? ""}
+                onChange={async (e) => {
+                  const orgId = e.target.value || null;
+                  setSelectedOrg(orgId);
+                  setSelectedBranch(null);
+                  setSwitching(true);
+                  try {
+                    await switchContext(orgId, null);
+                  } finally {
+                    setSwitching(false);
+                  }
+                }}
+                disabled={switching}
+                className="bg-[#11111a] border border-white/10 rounded-lg px-2 py-1 text-xs text-white"
+              >
+                <option value="">All organizations</option>
+                {orgs.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+
+              <GitBranch className="h-4 w-4 text-[#00f0ff]" />
+              <select
+                value={selectedBranch ?? ""}
+                onChange={async (e) => {
+                  const branchId = e.target.value || null;
+                  setSelectedBranch(branchId);
+                  setSwitching(true);
+                  try {
+                    await switchContext(selectedOrg, branchId);
+                  } finally {
+                    setSwitching(false);
+                  }
+                }}
+                disabled={switching || !selectedOrg}
+                className="bg-[#11111a] border border-white/10 rounded-lg px-2 py-1 text-xs text-white"
+              >
+                <option value="">All branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="flex items-center gap-3 text-xs font-mono text-slate-400">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
