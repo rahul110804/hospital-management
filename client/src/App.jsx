@@ -6,6 +6,10 @@ import { roleHomePath } from "./lib/api";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import Login from "./pages/auth/Login";
 import Register from "./pages/auth/Register";
+import VerifyEmail from "./pages/VerifyEmail";
+import ChangePassword from "./pages/ChangePassword";
+import MFASetup from "./pages/MFASetup";
+import MFAVerify from "./pages/MFAVerify";
 
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import Doctors from "./pages/admin/Doctors";
@@ -26,6 +30,7 @@ import Schedule from "./pages/doctor/Schedule";
 import MyPatients from "./pages/doctor/MyPatients";
 import WritePrescription from "./pages/doctor/WritePrescription";
 import DoctorPrescriptions from "./pages/doctor/Prescriptions";
+import ScanPrescription from "./pages/doctor/ScanPrescription";
 
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
@@ -64,6 +69,8 @@ export default function App() {
 
         <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
         <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
+        <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/mfa-verify" element={<MFAVerify />} />
         <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />
         <Route path="/reset-password" element={<ResetPassword />} />
 
@@ -76,6 +83,8 @@ export default function App() {
           <Route path="/admin/appointments" element={<Appointments />} />
           <Route path="/admin/billing" element={<Billing />} />
           <Route path="/admin/audit" element={<AuditLog />} />
+          <Route path="/admin/change-password" element={<ChangePassword />} />
+          <Route path="/admin/mfa-setup" element={<MFASetup />} />
         </Route>
 
         {/* Doctor */}
@@ -86,6 +95,9 @@ export default function App() {
           <Route path="/doctor/patients" element={<MyPatients />} />
           <Route path="/doctor/prescriptions" element={<DoctorPrescriptions />} />
           <Route path="/doctor/prescriptions/new" element={<WritePrescription />} />
+          <Route path="/doctor/prescriptions/scan" element={<ScanPrescription />} />
+          <Route path="/doctor/change-password" element={<ChangePassword />} />
+          <Route path="/doctor/mfa-setup" element={<MFASetup />} />
         </Route>
 
         {/* Patient */}
@@ -95,6 +107,7 @@ export default function App() {
           <Route path="/patient/appointments" element={<MyAppointments />} />
           <Route path="/patient/prescriptions" element={<PatientPrescriptions />} />
           <Route path="/patient/billing" element={<Bills />} />
+          <Route path="/patient/change-password" element={<ChangePassword />} />
         </Route>
 
         <Route path="*" element={<RootRedirect />} />

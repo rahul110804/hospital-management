@@ -33,6 +33,10 @@ export function AuthProvider({ children }) {
       email: email.trim().toLowerCase(),
       password,
     });
+    // Check if MFA is required
+    if (data.mfaRequired) {
+      return { mfaRequired: true, userId: data.userId };
+    }
     setUser(data.user);
     return data.user;
   }, []);
@@ -44,8 +48,8 @@ export function AuthProvider({ children }) {
       password,
       consent: Boolean(consent),
     });
-    setUser(data.user);
-    return data.user;
+    // Registration no longer auto-logs in; returns a message instead
+    return data;
   }, []);
 
   const logout = useCallback(async () => {
@@ -58,6 +62,57 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const verifyMfa = useCallback(async (userId, code) => {
+    const { data } = await api.post("/auth/mfa/verify-login", { userId, code });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const getMfaStatus = useCallback(async () => {
+    const { data } = await api.get("/auth/mfa/status");
+    return data;
+  }, []);
+
+  const setupMfa = useCallback(async () => {
+    const { data } = await api.post("/auth/mfa/setup");
+    return data;
+  }, []);
+
+  const enableMfa = useCallback(async (code) => {
+    const { data } = await api.post("/auth/mfa/verify", { code });
+    return data;
+  }, []);
+
+  const disableMfa = useCallback(async (password, code) => {
+    const { data } = await api.post("/auth/mfa/disable", { password, code });
+    return data;
+  }, []);
+
+  const generateBackupCodes = useCallback(async () => {
+    const { data } = await api.post("/auth/mfa/backup-codes");
+    return data;
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const { data } = await api.post("/auth/change-password", { currentPassword, newPassword });
+    return data;
+  }, []);
+
+  const sendVerificationEmail = useCallback(async (email) => {
+    const { data } = await api.post("/auth/send-verification", { email });
+    return data;
+  }, []);
+
+  const verifyEmail = useCallback(async (token) => {
+    const { data } = await api.post("/auth/verify-email", { token });
+    return data;
+  }, []);
+
+  const resendVerificationEmail = useCallback(async (email) => {
+    const { data } = await api.post("/auth/verify-email/resend", { email });
+    return data;
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -68,6 +123,19 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshUser: checkSession,
+        // MFA methods
+        verifyMfa,
+        getMfaStatus,
+        setupMfa,
+        enableMfa,
+        disableMfa,
+        generateBackupCodes,
+        // Change password
+        changePassword,
+        // Email verification
+        sendVerificationEmail,
+        verifyEmail,
+        resendVerificationEmail,
       }}
     >
       {children}

@@ -148,7 +148,7 @@ export const createPrescription = async (req, res) => {
 export const listPrescriptions = async (req, res) => {
   const doctor = await doctorOf(req);
   const rows = await prisma.prescription.findMany({
-    where: { doctorId: doctor.id },
+    where: { doctorId: doctor.id, status: "verified" },
     include: RX_INC,
     orderBy: { createdAt: "desc" },
     take: 500,

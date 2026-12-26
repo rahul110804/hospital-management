@@ -12,6 +12,7 @@ import authRoutes from "./routes/auth.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import patientRoutes from "./routes/patient.routes.js";
 import doctorRoutes from "./routes/doctor.routes.js";
+import scanRoutes from "./routes/scan.routes.js";
 
 const app = express();
 if (env.isProd) app.set("trust proxy", 1);
@@ -30,6 +31,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/patient", patientRoutes);
 app.use("/api/doctor", doctorRoutes);
+app.use("/api/doctor", scanRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

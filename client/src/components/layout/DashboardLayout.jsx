@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   ScrollText,
+  Shield,
   Stethoscope,
   Users,
   UserCog,
@@ -38,6 +39,20 @@ const NAV_BY_ROLE = {
     { label: "Appointments", icon: Stethoscope, to: "/patient/appointments" },
     { label: "Prescriptions", icon: FileText, to: "/patient/prescriptions" },
     { label: "Billing", icon: CreditCard, to: "/patient/billing" },
+  ],
+};
+
+const SETTINGS_NAV = {
+  admin: [
+    { label: "Change Password", icon: UserCog, to: "/admin/change-password" },
+    { label: "MFA Setup", icon: Shield, to: "/admin/mfa-setup" },
+  ],
+  doctor: [
+    { label: "Change Password", icon: UserCog, to: "/doctor/change-password" },
+    { label: "MFA Setup", icon: Shield, to: "/doctor/mfa-setup" },
+  ],
+  patient: [
+    { label: "Change Password", icon: UserCog, to: "/patient/change-password" },
   ],
 };
 
@@ -98,6 +113,33 @@ export default function DashboardLayout({ children }) {
                   key={item.to}
                   to={item.to}
                   end={item.to === `/${role}`}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                      isActive
+                        ? "bg-gradient-to-r from-[#00f0ff]/15 to-[#7b3fe4]/20 text-[#00f0ff] border border-[#00f0ff]/30"
+                        : "text-slate-400 hover:text-white hover:bg-white/[0.04]"
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          {/* Settings Navigation */}
+          <nav className="p-3 space-y-1 border-t border-white/10">
+            <p className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+              Settings
+            </p>
+            {(SETTINGS_NAV[role] || []).map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
                   onClick={() => setSidebarOpen(false)}
                   className={({ isActive }) =>
                     `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${

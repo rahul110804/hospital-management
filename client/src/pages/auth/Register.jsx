@@ -21,9 +21,9 @@ export default function Register() {
     e.preventDefault();
     setBusy(true);
     try {
-      const u = await register(form);
-      toast.success("Account created!");
-      navigate(`/${u.role}`);
+      const result = await register(form);
+      toast.success(result.message || "Account created! Please check your email to verify your address.");
+      navigate("/login");
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
