@@ -31,10 +31,18 @@ if (isProd && !smtp.host) {
   process.exit(1);
 }
 
+const cloudflare = {
+  accountId: process.env.CLOUDFLARE_ACCOUNT_ID || "",
+  apiKey: process.env.CLOUDFLARE_API_KEY || "",
+  visionModel: process.env.CLOUDFLARE_VISION_MODEL || "@cf/meta/llama-3.2-11b-vision-instruct",
+  visionTimeout: Number(process.env.CLOUDFLARE_VISION_TIMEOUT) || 60000,
+};
+
 export const env = {
   isProd,
   port: Number(process.env.PORT) || 5000,
   clientUrl: (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, ""),
   jwtSecret,
   smtp,
+  cloudflare,
 };

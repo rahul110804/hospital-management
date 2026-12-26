@@ -7,6 +7,7 @@ import { fmtDate } from "../../lib/format";
 import PageHeader from "../../components/ui/PageHeader";
 import Spinner from "../../components/ui/Spinner";
 import PrescriptionView from "../../components/PrescriptionView";
+import { Camera } from "lucide-react";
 
 export default function Prescriptions() {
   const [rows, setRows] = useState(null);
@@ -27,9 +28,14 @@ export default function Prescriptions() {
   return (
     <div>
       <PageHeader title="Prescriptions" subtitle="Everything you have written">
-        <Link to="/doctor/prescriptions/new" className="btn-primary flex items-center gap-2">
-          <Plus size={18} /> Write new
-        </Link>
+        <div className="flex gap-2">
+          <Link to="/doctor/prescriptions/scan" className="btn-primary flex items-center gap-2">
+            <Camera size={18} /> Scan & verify
+          </Link>
+          <Link to="/doctor/prescriptions/new" className="btn-primary flex items-center gap-2">
+            <Plus size={18} /> Write new
+          </Link>
+        </div>
       </PageHeader>
 
       <div className="glass overflow-x-auto">

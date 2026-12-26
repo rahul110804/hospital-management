@@ -1,2 +1,6 @@
 "node_modules\n.env\ndist\nuploads" 
 server/generated
+
+server/.env
+*.env
+!server/.env.example
