@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const base = "http://localhost:5174";
+const base = "http://localhost:5178";
 
 const viewports = [
   { name: "desktop-1440", width: 1440, height: 900 },
@@ -20,7 +20,7 @@ for (const vp of viewports) {
     await page.goto(base, { waitUntil: "networkidle" });
 
     // hero background present
-    await expect(page.locator("div[style*='hero-bg']")).toHaveCount(1);
+    await expect(page.locator('img[src="/gemini-bg.png"]')).toHaveCount(1);
 
     // links exist
     await expect(page.getByRole("link", { name: /Get Started/i })).toBeVisible();
@@ -32,12 +32,26 @@ for (const vp of viewports) {
     await expect(page.getByRole("button", { name: "Security" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Workflow" })).toBeVisible();
 
-    // headline & subheading
-    await expect(page.getByText(/Calm, connected care across every branch\./)).toBeVisible();
-    await expect(page.getByText(/Unifying multi-branch operations/)).toBeVisible();
+    // headline present (left-aligned now)
+    await expect(page.getByText(/HEALTHCARE/)).toBeVisible();
+    await expect(page.getByText(/DESIGNED/)).toBeVisible();
+    await expect(page.getByText(/AROUND YOU/)).toBeVisible();
 
-    // no cards anymore
-    await expect(page.getByText(/Multi-Branch Ops/)).toHaveCount(0);
+    // KPI stack present
+    await expect(page.getByText(/12\+/)).toBeVisible();
+    await expect(page.getByText(/99\.4%/)).toBeVisible();
+    await expect(page.getByText(/^0$/)).toBeVisible();
+    await expect(page.getByText(/100%/)).toBeVisible();
+
+    // sections present
+    await expect(page.locator("#features")).toBeVisible();
+    await expect(page.locator("#workflow")).toBeVisible();
+    await expect(page.locator("#security")).toBeVisible();
+    await expect(page.locator("#cta")).toBeVisible();
+
+    // nav pills anchor-scroll (click Features -> should land on #features)
+    await page.getByRole("button", { name: "Features" }).click();
+    await expect(page).toHaveURL(/#features/);
 
     // mobile drawer toggle
     if (vp.width < 768) {

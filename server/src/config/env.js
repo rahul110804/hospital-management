@@ -16,6 +16,21 @@ if (jwtSecret.length < 32) {
 }
 required("DATABASE_URL");
 
+// MFA Master Key for envelope encryption of TOTP secrets
+// Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+const mfaMasterKeyB64 = required("MFA_MASTER_KEY");
+let mfaMasterKey;
+try {
+  mfaMasterKey = Buffer.from(mfaMasterKeyB64, "base64");
+} catch {
+  console.error("MFA_MASTER_KEY must be valid base64");
+  process.exit(1);
+}
+if (mfaMasterKey.length !== 32) {
+  console.error("MFA_MASTER_KEY must decode to exactly 32 bytes (256-bit)");
+  process.exit(1);
+}
+
 const isProd = process.env.NODE_ENV === "production";
 
 const smtp = {
@@ -45,4 +60,5 @@ export const env = {
   jwtSecret,
   smtp,
   cloudflare,
+  mfaMasterKey,
 };

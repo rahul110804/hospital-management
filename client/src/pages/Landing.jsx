@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { Menu, X, Calendar, Search, ShieldCheck } from "lucide-react";
+import { Menu, X, Calendar, Search, ShieldCheck, GitBranch, ScanLine, FileCheck2, ChevronLeft, ChevronRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = ["Home", "Features", "Security", "Workflow"];
@@ -12,19 +12,76 @@ const KPIS = [
   { value: "100%", label: "MFA & Audit Traceability" },
 ];
 
+const OBJECT_POSITIONS = {
+  "[50%_30%]": "50% 30%",
+  "[40%_25%]": "40% 25%",
+  "[60%_35%]": "60% 35%",
+  "[70%_40%]": "70% 40%",
+};
+
+function FeatureCard({ title, copy, image, imageAlt, objectPosition }) {
+  return (
+    <div className="relative group overflow-hidden rounded-2xl bg-white border border-slate-200/80 aspect-[4/4.6] max-h-[360px] flex flex-col">
+      <div className="relative h-[62%] w-full overflow-hidden">
+        <img
+          src={image}
+          alt={imageAlt}
+          className="w-full h-full object-cover object-[65%_30%] transition-transform duration-250 ease-out group-hover:scale-[1.03]"
+          style={{ objectPosition: OBJECT_POSITIONS[objectPosition] }}
+        />
+        <div className="absolute inset-x-0 bottom-0 h-[35%] bg-gradient-to-t from-[#0F2942]/92 via-[#0F2942]/45 to-transparent" />
+      </div>
+      <div className="p-4 flex flex-col gap-2">
+        <h3 className="font-bold text-[#0F2942] tracking-tight text-base leading-snug">
+          {title}
+        </h3>
+        <p className="text-[13px] leading-relaxed text-slate-600">{copy}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function Landing() {
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState("Home");
+
   const [reduced, setReduced] = useState(() =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+  const [activeStep, setActiveStep] = useState(0);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const h = (e) => setReduced(e.matches);
     mq.addEventListener("change", h);
     return () => mq.removeEventListener("change", h);
+  }, []);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            // Capitalize first letter to match NAV_LINKS
+            const id = entry.target.id;
+            const label = id.charAt(0).toUpperCase() + id.slice(1);
+            if (NAV_LINKS.includes(label)) {
+              setActive(label);
+            }
+          }
+        });
+      },
+      { rootMargin: "-20% 0% -60% 0%", threshold: 0 }
+    );
+
+    document.querySelectorAll("[id]").forEach((el) => {
+      if (NAV_LINKS.some(link => link.toLowerCase() === el.id)) {
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
   }, []);
 
   if (user) {
@@ -38,7 +95,7 @@ export default function Landing() {
     : "transform 200ms cubic-bezier(0.22,1,0.36,1), opacity 200ms cubic-bezier(0.22,1,0.36,1), background-color 200ms cubic-bezier(0.22,1,0.36,1), color 200ms cubic-bezier(0.22,1,0.36,1)";
 
   return (
-    <div className="w-full min-h-svh flex flex-col font-sans overflow-x-hidden text-white bg-[#0F2942]">
+    <div className="w-full min-h-svh flex flex-col font-sans overflow-x-hidden text-white bg-[#0F2942] scroll-mt-24">
       {/* Full-bleed viewport-locked hero */}
       <div className="relative w-full h-svh min-h-[600px] max-h-[900px] flex flex-col justify-between overflow-hidden">
         {/* Background Image */}
@@ -68,7 +125,13 @@ export default function Landing() {
               <button
                 key={label}
                 type="button"
-                onClick={() => setActive(label)}
+                onClick={() => {
+                  setActive(label);
+                  const el = document.getElementById(label.toLowerCase());
+                  if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }
+                }}
                 className={
                   "rounded-full px-5 py-2 text-[14px] " +
                   (active === label
@@ -115,6 +178,10 @@ export default function Landing() {
                 onClick={() => {
                   setActive(label);
                   setMenuOpen(false);
+                  const el = document.getElementById(label.toLowerCase());
+                  if (el) {
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }
                 }}
                 className="block w-full rounded-full px-4 py-2.5 text-left text-[14px] font-medium text-white/90 hover:text-white"
               >
@@ -206,6 +273,409 @@ export default function Landing() {
           </div>
         </main>
       </div>
+
+      {/* ===================== #features ===================== */}
+      <section id="features" className="relative w-full bg-[#FAFBFD] text-[#0F2942] overflow-hidden">
+        <div className="relative z-10 px-4 sm:px-6 lg:px-8 py-16 lg:py-20 max-w-[1380px] mx-auto">
+          {/* Top header row */}
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-10 lg:mb-14">
+            <div className="flex-1 max-w-xl">
+              <p className="text-[10px] md:text-[11px] uppercase tracking-[0.16em] text-[#0F2942]/70 font-semibold mb-2">
+                CORE PLATFORM MODULES
+              </p>
+              <h2 className="font-bold tracking-tight leading-[1.12] text-[#0F2942] text-2xl sm:text-3xl lg:text-[34px] mb-4 max-w-2xl">
+                Everything you need for<br />
+                Connected care—in one place.
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-600 mt-3 max-w-xl">
+                From multi-branch queues to AI-verified prescriptions, MediSync
+                unifies scheduling, diagnostics, and clinical records into one
+                calm workflow.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="h-11 w-11 rounded-full border border-slate-200 text-[#0F2942] hover:bg-slate-50 flex items-center justify-center transition-colors duration-200"
+                aria-label="Scroll features left"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                className="h-11 w-11 rounded-full border border-slate-200 text-[#0F2942] hover:bg-slate-50 flex items-center justify-center transition-colors duration-200"
+                aria-label="Scroll features right"
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          </div>
+
+          {/* 4-card feature grid */}
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5"
+            role="region"
+            aria-label="Platform modules"
+          >
+            <FeatureCard
+              title="Multi-Branch Queues"
+              copy="Real-time slot syncing across 12+ branches with zero double-bookings."
+              image="/card-1.png"
+              imageAlt="Multi-branch clinic queue"
+              objectPosition="[50%_30%]"
+            />
+            <FeatureCard
+              title="AI-Verified OCR"
+              copy="Structured prescription extraction with confidence flags and doctor sign-off."
+              image="/card-2.png"
+              imageAlt="OCR prescription scanning"
+              objectPosition="[40%_25%]"
+            />
+            <FeatureCard
+              title="Role-Aware Portals"
+              copy="Dedicated, audit-logged workspaces for Admins, Doctors, and Patients."
+              image="/card-3.png"
+              imageAlt="Role-based dashboards"
+              objectPosition="[60%_35%]"
+            />
+            <FeatureCard
+              title="Unified Records"
+              copy="Encrypted visit histories, diagnostics, and follow-ups in one timeline."
+              image="/card-4.png"
+              imageAlt="Unified patient timeline"
+              objectPosition="[70%_40%]"
+            />
+          </div>
+
+          {/* Mobile scroll hint */}
+          <p className="mt-8 md:hidden text-[11px] text-[#0F2942]/40 tracking-wider uppercase text-center">
+            Swipe to explore modules
+          </p>
+        </div>
+      </section>
+
+{/* ===================== #workflow ===================== */}
+      {(() => {
+        const WORKFLOW_STEPS = [
+          {
+            num: "1",
+            title: "Intake & Triage",
+            desc: "Patient arrival, symptom capture, and initial branch routing across connected clinics.",
+            metric: "< 60s check-in",
+          },
+          {
+            num: "2",
+            title: "Slot & Branch Sync",
+            desc: "Real-time queue balancing across branches with zero double-booked appointments.",
+            metric: "12+ branches",
+          },
+          {
+            num: "3",
+            title: "OCR Prescription Check",
+            desc: "Structured extraction, dosage and confidence flags, and clinician sign-off.",
+            metric: "99.4% target",
+          },
+          {
+            num: "4",
+            title: "Unified Record & Follow-Up",
+            desc: "Past consults, lab PDFs, and scheduled recalls in one audit-ready view.",
+            metric: "Immutable log",
+          },
+          {
+            num: "5",
+            title: "Care Continuity & Discharge",
+            desc: "Medication reconciliation, referral handoffs, and proactive recovery check-ins.",
+            metric: "Zero-gap handoff",
+          },
+        ];
+
+        return (
+          <section
+            id="workflow"
+            className="relative w-screen left-1/2 -translate-x-1/2 bg-[#0F2942] text-white pt-10 pb-12 lg:pt-14 lg:pb-16 overflow-x-clip"
+          >
+            <div className="w-full max-w-[1440px] mx-auto px-6 lg:px-10">
+              {/* Top header block */}
+              <div className="max-w-2xl mb-4 lg:mb-5">
+                <p className="text-[11px] uppercase tracking-[0.16em] text-[#38BDF8] font-semibold mb-1.5">
+                  HOW MEDISYNC RUNS
+                </p>
+                <h2 className="font-extrabold text-white tracking-tight leading-[1.06] text-2xl sm:text-3xl lg:text-[34px] mb-2">
+                  From Intake to Audit Trail.
+                </h2>
+                <p className="text-sm sm:text-base text-slate-200 leading-relaxed mb-3.5">
+                  MediSync coordinates arrival triage, cross-branch slot locking, OCR prescription verification, immutable records, and post-visit continuity in one calm workflow.
+                </p>
+                <a
+                  href="#contact"
+                  className="inline-flex items-center rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                >
+                  View Workflow
+                </a>
+              </div>
+
+              {/* Desktop: full-width 1-5 giant numerals with inline right-side expansion */}
+              <div className="hidden lg:flex items-start justify-between w-full overflow-hidden pt-1">
+                {WORKFLOW_STEPS.map((step, i) => {
+                  const isActive = activeStep === i;
+                  return (
+                    <div
+                      key={step.num}
+                      onMouseEnter={() => setActiveStep(i)}
+                      onClick={() => setActiveStep(i)}
+                      className="flex items-start shrink-0 cursor-pointer select-none"
+                    >
+                      <button
+                        type="button"
+                        onFocus={() => setActiveStep(i)}
+                        aria-expanded={isActive}
+                        className="group text-left focus:outline-none pr-4 xl:pr-6"
+                      >
+                        <span
+                          className={
+                            "block tabular-nums leading-[0.86] tracking-tighter font-semibold text-[124px] xl:text-[156px] " +
+                            (isActive
+                              ? "text-[#38BDF8]"
+                              : "text-white/20 group-hover:text-[#38BDF8]/80")
+                          }
+                          style={{
+                            transition: reduced ? "none" : "color 200ms ease",
+                          }}
+                        >
+                          {step.num}
+                        </span>
+                      </button>
+
+                      <div
+                        className="overflow-hidden pt-2"
+                        style={{
+                          width: isActive ? "300px" : "0px",
+                          opacity: isActive ? 1 : 0,
+                          marginRight: isActive ? "16px" : "0px",
+                          transition: reduced
+                            ? "none"
+                            : "width 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, margin-right 320ms cubic-bezier(0.22, 1, 0.36, 1)",
+                        }}
+                      >
+                        <div className="w-[280px] pr-3">
+                          <h3 className="text-base font-bold text-white mb-1.5">
+                            {step.title}
+                          </h3>
+                          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-3">
+                            {step.desc}
+                          </p>
+                          <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-3 py-1 text-[10px] font-semibold tabular-nums text-[#38BDF8]">
+                            {step.metric}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Mobile / tablet fallback */}
+              <div className="lg:hidden divide-y divide-white/15 border-t border-white/15">
+                {WORKFLOW_STEPS.map((step, i) => {
+                  const isOpen = activeStep === i;
+                  return (
+                    <div key={step.num} className="py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep(i)}
+                        aria-expanded={isOpen}
+                        className="flex w-full items-baseline justify-between gap-4 text-left"
+                      >
+                        <div className="flex items-baseline gap-4 min-w-0">
+                          <span
+                            className={
+                              "tabular-nums text-5xl font-semibold leading-none " +
+                              (isOpen ? "text-[#38BDF8]" : "text-white/35")
+                            }
+                          >
+                            {step.num}
+                          </span>
+                          <h3 className="text-base font-bold text-white truncate">
+                            {step.title}
+                          </h3>
+                        </div>
+                        <span className="text-sm text-slate-300 shrink-0">
+                          {isOpen ? "−" : "+"}
+                        </span>
+                      </button>
+
+                      <div
+                        className={
+                          "grid transition-[grid-template-rows] duration-200 " +
+                          (isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]")
+                        }
+                        style={{ transition: reduced ? "none" : undefined }}
+                      >
+                        <div className="overflow-hidden">
+                          <p className="text-xs text-slate-300 leading-relaxed mt-2.5 pl-12">
+                            {step.desc}
+                          </p>
+                          <span className="inline-flex items-center rounded-full bg-white/10 border border-white/20 px-3 py-1 text-[10px] font-semibold tabular-nums text-[#38BDF8] mt-2 ml-12">
+                            {step.metric}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Inspirational clinical closing line */}
+              <div className="mt-5 lg:mt-6 pt-3.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-300">
+                <p className="italic text-slate-200">
+                  &ldquo;Technology in medicine should never distance a clinician from a patient—it should clear the noise so every decision carries certainty.&rdquo;
+                </p>
+                <span className="text-[11px] uppercase tracking-[0.14em] text-[#38BDF8] shrink-0">
+                  Clinical Precision · Human Care
+                </span>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* ===================== #security ===================== */}
+      <section id="security" className="relative w-full bg-white text-[#0F2942] overflow-hidden">
+        <div className="relative z-10 px-6 md:px-10 py-12 lg:py-16 max-w-[1300px] mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+            {/* Left column */}
+            <div className="lg:col-span-5">
+              <p className="text-[10px] md:text-[11px] uppercase tracking-[0.16em] text-[#0F2942]/70 font-semibold mb-4">
+                GOVERNANCE &amp; TRUST
+              </p>
+              <h2 className="font-extrabold uppercase text-[#0F2942] tracking-tight leading-[0.96] text-3xl sm:text-4xl lg:text-5xl mb-6">
+                Audit-ready by default.
+              </h2>
+              <p className="text-[14px] leading-relaxed text-[#0F2942]/70 mb-8 max-w-lg">
+                MediSync is architected for compliance from the ground up—role-scoped
+                route guards, MFA-protected sessions, and immutable action logs so
+                every clinical event is traceable. ABDM and HIPAA alignment is
+                treated as architectural readiness, not a marketing claim.
+              </p>
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#0F2942]/10 border border-[#0F2942]/20 px-4 py-1.5 text-[11px] font-medium text-[#0F2942]/90 uppercase tracking-wider">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>ABDM · HIPAA</span>
+              </div>
+            </div>
+
+            {/* Right column: 2x2 spec grid */}
+            <div className="lg:col-span-7">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-slate-200/80 p-6 bg-[#FAFBFD]/40">
+                  <div className="flex items-start gap-3 mb-4">
+                    <ShieldCheck className="h-5 w-5 text-[#0F2942] shrink-0" />
+                    <span className="text-xs font-medium text-[#0F2942]/50 uppercase tracking-wider">Authentication</span>
+                  </div>
+                  <h4 className="font-bold text-[#0F2942] tracking-tight text-base mb-2">JWT + OAuth2 &amp; MFA</h4>
+                  <p className="text-[13px] leading-relaxed text-[#0F2942]/60">
+                    Cookie-based JWT sessions with optional TOTP MFA for admins
+                    and doctors. Every auth event is logged.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/80 p-6 bg-[#FAFBFD]/40">
+                  <div className="flex items-start gap-3 mb-4">
+                    <GitBranch className="h-5 w-5 text-[#0F2942] shrink-0" />
+                    <span className="text-xs font-medium text-[#0F2942]/50 uppercase tracking-wider">Authorization</span>
+                  </div>
+                  <h4 className="font-bold text-[#0F2942] tracking-tight text-base mb-2">Role-Scoped Route Guards</h4>
+                  <p className="text-[13px] leading-relaxed text-[#0F2942]/60">
+                    Middleware-enforced access on `/admin`, `/doctor`, `/patient`,
+                    and `/settings` routes—users only reach what their role allows.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/80 p-6 bg-[#FAFBFD]/40">
+                  <div className="flex items-start gap-3 mb-4">
+                    <ScanLine className="h-5 w-5 text-[#0F2942] shrink-0" />
+                    <span className="text-xs font-medium text-[#0F2942]/50 uppercase tracking-wider">Audit Trail</span>
+                  </div>
+                  <h4 className="font-bold text-[#0F2942] tracking-tight text-base mb-2">Immutable Action Logs</h4>
+                  <p className="text-[13px] leading-relaxed text-[#0F2942]/60">
+                    Every clinical action is written to an append-only audit log
+                    with actor, timestamp, and payload for full traceability.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/80 p-6 bg-[#FAFBFD]/40">
+                  <div className="flex items-start gap-3 mb-4">
+                    <FileCheck2 className="h-5 w-5 text-[#0F2942] shrink-0" />
+                    <span className="text-xs font-medium text-[#0F2942]/50 uppercase tracking-wider">Documents</span>
+                  </div>
+                  <h4 className="font-bold text-[#0F2942] tracking-tight text-base mb-2">Encrypted Document Handling</h4>
+                  <p className="text-[13px] leading-relaxed text-[#0F2942]/60">
+                    OCR prescriptions and uploaded records are handled with
+                    encryption at rest and in transit, with doctor sign-off gates.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================== Role Entry & Closing CTA Band ===================== */}
+      <section id="cta" className="relative w-full bg-[#F4F6F8] overflow-hidden">
+        <div className="relative z-10 px-6 md:px-10 py-16 lg:py-20 max-w-[1300px] mx-auto">
+          <div className="relative rounded-3xl border border-[#0F2942]/20 bg-[#FAFBFD] p-8 md:p-12 lg:p-16 overflow-hidden">
+            {/* Accent rail */}
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#0F2942]" />
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
+              <div className="flex-1 max-w-[520px]">
+                <p className="text-[10px] md:text-[11px] uppercase tracking-[0.16em] text-[#0F2942]/70 font-semibold mb-3">
+                  READY TO GET STARTED?
+                </p>
+                <h3 className="font-extrabold uppercase text-[#0F2942] tracking-tight leading-[0.96] text-2xl sm:text-3xl mb-4">
+                  One platform, every role.
+                </h3>
+                <p className="text-[14px] leading-relaxed text-[#0F2942]/70 mb-6">
+                  Sign up and be routed automatically to your workspace—`/patient`,
+                  `/doctor`, or `/admin`—based on your role.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 sm:justify-end">
+                <Link
+                  to="/register"
+                  className="rounded-full bg-[#141619] border border-white/20 text-white px-6 sm:px-8 py-3.5 text-sm font-semibold uppercase tracking-wider flex items-center gap-2 hover:bg-[#141619]/90 active:scale-[0.98]"
+                  style={{ transition: motionTransition }}
+                >
+                  <span>CREATE ACCOUNT</span>
+                  <Calendar className="h-4 w-4" />
+                </Link>
+                <Link
+                  to="/login"
+                  className="rounded-full border border-[#0F2942]/30 bg-white text-[#0F2942] px-6 sm:px-8 py-3.5 text-sm font-semibold uppercase tracking-wider flex items-center gap-2 hover:bg-[#0F2942]/5 active:scale-[0.98]"
+                  style={{ transition: motionTransition }}
+                >
+                  <span>SIGN IN TO PORTAL</span>
+                  <Search className="h-4 w-4" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================== Minimal Footer ===================== */}
+      <footer className="relative w-full bg-[#0F2942] text-white/80 border-t border-white/10">
+        <div className="relative z-10 px-6 md:px-10 py-10 lg:py-12 max-w-[1300px] mx-auto">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="flex items-center gap-3">
+              <span className="font-sans text-xl font-bold tracking-tight text-white">MediSync</span>
+              <span className="text-[12px] text-white/50">· Clinical platform for multi-branch hospitals</span>
+            </div>
+            <nav className="hidden md:flex items-center gap-8 text-[13px]">
+              <Link to="#features" className="text-white/70 hover:text-white transition-colors">Features</Link>
+              <Link to="#workflow" className="text-white/70 hover:text-white transition-colors">Workflow</Link>
+              <Link to="#security" className="text-white/70 hover:text-white transition-colors">Security</Link>
+              <Link to="/login" className="text-white/70 hover:text-white transition-colors">Sign In</Link>
+              <Link to="/register" className="text-white/70 hover:text-white transition-colors">Get Started</Link>
+            </nav>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

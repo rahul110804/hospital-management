@@ -4,6 +4,7 @@ import { env } from "../config/env.js";
 import { HttpError } from "../utils/http.js";
 import { audit } from "../utils/audit.js";
 import { doctorOf } from "../utils/profiles.js";
+import { evaluateClinicalAccess, clinicalAccess } from "../middleware/clinicalAccess.js";
 import { firstError } from "../utils/validators.js";
 import { readPrescriptionImage } from "../services/cloudflareAi.js";
 import { hardenImage } from "../middleware/upload.js";
@@ -38,32 +39,49 @@ export const scanPrescription = async (req, res) => {
   if (!p.success) return res.status(400).json({ message: firstError(p) });
   const { patientId, appointmentId } = p.data;
 
+  // Clinical access: verify doctor may scan for this patient
+  if (!req.clinicalAccess?.granted) {
+    return res.status(403).json({ message: req.clinicalAccess?.reason || "Access denied" });
+  }
+
   const doctor = await doctorOf(req);
 
+  const patientWhere = { id: patientId, deletedAt: null };
+  if (req.user.activeOrganizationId) patientWhere.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) patientWhere.branchId = req.user.activeBranchId;
+
   const patient = await prisma.patient.findFirst({
-    where: { id: patientId, deletedAt: null },
+    where: patientWhere,
     include: { user: { select: { name: true } } },
   });
   if (!patient) throw new HttpError(404, "Patient not found");
 
   // all cheap checks BEFORE spending an AI call
-  const related = await prisma.appointment.findFirst({
-    where: { doctorId: doctor.id, patientId, status: { in: ["booked", "completed"] } },
-    select: { id: true },
-  });
-  if (!related) throw new HttpError(403, "You can only scan prescriptions for patients you have an appointment with");
+  // Clinical access middleware (running in the route) already validated:
+  //   1. Direct care (appointment), 2. Same-coverage, 3. Delegation grants, 4. Break-glass
+  // The appointment check below would incorrectly block doctors with grant/break-glass access,
+  // so we skip it and rely on the middleware's policy-based evaluation instead.
+  //
+  // If a strict appointment-only requirement is ever needed, re-introduce this check
+  // and disable the corresponding clinical access scopes in evaluateClinicalAccess.
 
   if (appointmentId) {
+    const ownWhere = { id: appointmentId, doctorId: doctor.id, patientId };
+    if (req.user.activeOrganizationId) ownWhere.organizationId = req.user.activeOrganizationId;
+    if (req.user.activeBranchId) ownWhere.branchId = req.user.activeBranchId;
+
     const own = await prisma.appointment.findFirst({
-      where: { id: appointmentId, doctorId: doctor.id, patientId },
+      where: ownWhere,
       select: { id: true },
     });
     if (!own) throw new HttpError(404, "Appointment not found for this patient");
   }
 
-  const todayCount = await prisma.prescription.count({
-    where: { doctorId: doctor.id, source: "ocr", createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
-  });
+  const todayWhere = { doctorId: doctor.id, source: "ocr", createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } };
+  if (req.user.activeOrganizationId) todayWhere.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) todayWhere.branchId = req.user.activeBranchId;
+
+  const todayCount = await prisma.prescription.count({ where: todayWhere });
   if (todayCount >= DAILY_LIMIT)
     throw new HttpError(429, "Daily scan limit reached. Try again tomorrow or write the prescription manually.");
 
@@ -79,32 +97,36 @@ export const scanPrescription = async (req, res) => {
 
   // one transaction: a failure midway can't leave a half-created draft behind
   const { rx, scan } = await prisma.$transaction(async (tx) => {
-    const rx = await tx.prescription.create({
-      data: {
-        patientId,
-        doctorId: doctor.id,
-        appointmentId: appointmentId || null,
-        diagnosis: reading.diagnosis || PLACEHOLDER_DX,
-        notes: "",
-        status: "draft",
-        source: "ocr",
-        imageUrl: null,
-      },
-    });
+    const rxData = {
+      patientId,
+      doctorId: doctor.id,
+      appointmentId: appointmentId || null,
+      diagnosis: reading.diagnosis || PLACEHOLDER_DX,
+      notes: "",
+      status: "draft",
+      source: "ocr",
+      imageUrl: null,
+    };
+    if (req.user.activeOrganizationId) rxData.organizationId = req.user.activeOrganizationId;
+    if (req.user.activeBranchId) rxData.branchId = req.user.activeBranchId;
 
-    const scan = await tx.prescriptionScan.create({
-      data: {
-        prescriptionId: rx.id,
-        status: "draft",
-        imageUrl: null,
-        provider: "cloudflare",
-        model: env.cloudflare.visionModel,
-        rawAiOutput: reading.rawAiOutput ?? null,
-        patientNameMatch: reading.patient_name ? !mismatch : null,
-        confidenceScore: null,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      },
-    });
+    const rx = await tx.prescription.create({ data: rxData });
+
+    const scanData = {
+      prescriptionId: rx.id,
+      status: "draft",
+      imageUrl: null,
+      provider: "cloudflare",
+      model: env.cloudflare.visionModel,
+      rawAiOutput: reading.rawAiOutput ?? null,
+      patientNameMatch: reading.patient_name ? !mismatch : null,
+      confidenceScore: null,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    };
+    if (req.user.activeOrganizationId) scanData.organizationId = req.user.activeOrganizationId;
+    if (req.user.activeBranchId) scanData.branchId = req.user.activeBranchId;
+
+    const scan = await tx.prescriptionScan.create({ data: scanData });
 
     await tx.prescriptionScanItem.createMany({
       data: reading.medicines.map((m, position) => ({
@@ -195,8 +217,12 @@ export const reviewScan = async (req, res) => {
   const doctor = await doctorOf(req);
 
   // the doctor's id is part of the lookup: someone else's scan simply "doesn't exist"
+  const scanWhere = { id: scanId, prescription: { doctorId: doctor.id } };
+  if (req.user.activeOrganizationId) scanWhere.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) scanWhere.branchId = req.user.activeBranchId;
+
   const scan = await prisma.prescriptionScan.findFirst({
-    where: { id: scanId, prescription: { doctorId: doctor.id } },
+    where: scanWhere,
     include: { prescription: true, items: { orderBy: { position: "asc" } } },
   });
   if (!scan) throw new HttpError(404, "Scan not found");

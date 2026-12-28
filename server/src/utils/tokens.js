@@ -12,12 +12,11 @@ export const hashToken = (t) => crypto.createHash("sha256").update(t).digest("he
 
 const base = { httpOnly: true, secure: env.isProd, sameSite: env.isProd ? "none" : "lax" };
 
-export const setAuthCookies = (res, access, refresh) => {
-  res.cookie("access_token", access, { ...base, path: "/", maxAge: 15 * 60 * 1000 });
+// Only set the rotating refresh token cookie. Access token is returned in response body for in-memory storage.
+export const setAuthCookies = (res, refresh) => {
   res.cookie("refresh_token", refresh, { ...base, path: "/api/auth", maxAge: 7 * 24 * 60 * 60 * 1000 });
 };
 
 export const clearAuthCookies = (res) => {
-  res.clearCookie("access_token", { ...base, path: "/" });
   res.clearCookie("refresh_token", { ...base, path: "/api/auth" });
 };

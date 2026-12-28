@@ -3,6 +3,7 @@ import { prisma } from "../config/prisma.js";
 import { HttpError } from "../utils/http.js";
 import { audit } from "../utils/audit.js";
 import { doctorOf } from "../utils/profiles.js";
+import { evaluateClinicalAccess, clinicalAccess } from "../middleware/clinicalAccess.js";
 import { firstError } from "../utils/validators.js";
 import { parseDay, todayStr } from "../utils/dates.js";
 import { USER_SEL, RX_INC, presentAppointment, presentRx, presentPatient } from "../utils/present.js";
@@ -12,7 +13,7 @@ const PATIENT_INC = { patient: { include: { user: USER_SEL } } };
 export const stats = async (req, res) => {
   const doctor = await doctorOf(req);
   const today = parseDay(todayStr());
-  const mine = { doctorId: doctor.id };
+  const mine = doctorWhere(doctor, req);
 
   const [todayList, upcoming, completed, patientRows, rxCount] = await Promise.all([
     prisma.appointment.findMany({
@@ -41,7 +42,7 @@ export const listAppointments = async (req, res) => {
   const range = ["today", "upcoming", "all"].includes(req.query.range) ? req.query.range : "today";
   const today = parseDay(todayStr());
 
-  const where = { doctorId: doctor.id };
+  const where = doctorWhere(doctor, req);
   if (range === "today") where.date = today;
   if (range === "upcoming") where.date = { gte: today };
 
@@ -59,8 +60,12 @@ export const setAppointmentStatus = async (req, res) => {
   if (!p.success) return res.status(400).json({ message: "Status must be completed or cancelled" });
 
   const doctor = await doctorOf(req);
+  const where = { id: req.params.id, doctorId: doctor.id, status: "booked" };
+  if (req.user.activeOrganizationId) where.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) where.branchId = req.user.activeBranchId;
+
   const r = await prisma.appointment.updateMany({
-    where: { id: req.params.id, doctorId: doctor.id, status: "booked" },
+    where,
     data: { status: p.data.status },
   });
   if (r.count === 0) throw new HttpError(404, "Booked appointment not found");
@@ -71,8 +76,9 @@ export const setAppointmentStatus = async (req, res) => {
 
 export const myPatients = async (req, res) => {
   const doctor = await doctorOf(req);
+  const where = doctorWhere(doctor, req);
   const rows = await prisma.appointment.findMany({
-    where: { doctorId: doctor.id, status: { not: "cancelled" } },
+    where: { ...where, status: { not: "cancelled" } },
     include: PATIENT_INC,
   });
 
@@ -107,37 +113,32 @@ export const createPrescription = async (req, res) => {
   const p = rxSchema.safeParse(req.body);
   if (!p.success) return res.status(400).json({ message: firstError(p) });
 
-  const doctor = await doctorOf(req);
-  const { patientId, appointmentId, medicines, ...data } = p.data;
-
-  // Care-relationship check: a doctor may only prescribe for patients they actually have an appointment with.
-  const related = await prisma.appointment.findFirst({
-    where: { doctorId: doctor.id, patientId, status: { in: ["booked", "completed"] } },
-    select: { id: true },
-  });
-  if (!related)
-    throw new HttpError(403, "You can only prescribe for patients you have an appointment with");
-
-  if (appointmentId) {
-    const own = await prisma.appointment.findFirst({
-      where: { id: appointmentId, doctorId: doctor.id, patientId },
-      select: { id: true },
-    });
-    if (!own) throw new HttpError(404, "Appointment not found for this patient");
+  // Clinical access already verified by middleware (req.clinicalAccess.granted)
+  if (!req.clinicalAccess?.granted) {
+    return res.status(403).json({ message: req.clinicalAccess?.reason || "Access denied" });
   }
 
+  const patientId = p.data.patientId;
+  const doctor = await doctorOf(req);
+  const { appointmentId, medicines, ...data } = p.data;
+
+  const rxData = {
+    ...data,
+    patientId,
+    doctorId: doctor.id,
+    appointmentId: appointmentId || null,
+    status: "verified",
+    source: "manual",
+    verifiedByUserId: req.user.id,
+    verifiedAt: new Date(),
+    items: { create: medicines.map((m, position) => ({ ...m, position })) },
+  };
+
+  if (req.user.activeOrganizationId) rxData.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) rxData.branchId = req.user.activeBranchId;
+
   const rx = await prisma.prescription.create({
-    data: {
-      ...data,
-      patientId,
-      doctorId: doctor.id,
-      appointmentId: appointmentId || null,
-      status: "verified",
-      source: "manual",
-      verifiedByUserId: req.user.id,
-      verifiedAt: new Date(),
-      items: { create: medicines.map((m, position) => ({ ...m, position })) },
-    },
+    data: rxData,
     include: RX_INC,
   });
 
@@ -147,8 +148,10 @@ export const createPrescription = async (req, res) => {
 
 export const listPrescriptions = async (req, res) => {
   const doctor = await doctorOf(req);
+  const where = doctorWhere(doctor, req);
+  where.status = "verified";
   const rows = await prisma.prescription.findMany({
-    where: { doctorId: doctor.id, status: "verified" },
+    where,
     include: RX_INC,
     orderBy: { createdAt: "desc" },
     take: 500,

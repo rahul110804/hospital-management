@@ -16,6 +16,20 @@ const rupees = (paise) => (paise ?? 0) / 100;
 export const uhidOf = (n) => `MS-${String(n).padStart(6, "0")}`;
 export const invoiceNoOf = (n) => `INV-${String(n).padStart(4, "0")}`;
 
+export const presentOrganization = (o) =>
+  o && { id: o.id, name: o.name, slug: o.slug, status: o.status, createdAt: o.createdAt };
+
+export const presentBranch = (b) =>
+  b && {
+    id: b.id,
+    organizationId: b.organizationId,
+    name: b.name,
+    code: b.code,
+    address: b.address,
+    phone: b.phone,
+    status: b.status,
+  };
+
 export const presentDoctor = (d) =>
   d && {
     id: d.id,
@@ -26,6 +40,8 @@ export const presentDoctor = (d) =>
     experience: d.experienceYears,
     phone: d.phone,
     status: d.status,
+    organizationId: d.organizationId,
+    branchId: d.branchId,
   };
 
 export const presentPatient = (p) =>
@@ -40,6 +56,8 @@ export const presentPatient = (p) =>
     phone: p.phone,
     address: p.address,
     abhaNumber: p.abhaNumber,
+    organizationId: p.organizationId,
+    branchId: p.branchId,
   };
 
 export const presentAppointment = (a) =>
@@ -52,21 +70,41 @@ export const presentAppointment = (a) =>
     status: a.status,
     doctor: presentDoctor(a.doctor),
     patient: presentPatient(a.patient),
+    organizationId: a.organizationId,
+    branchId: a.branchId,
   };
 
 export const presentStaff = (s) =>
-  s && { id: s.id, name: s.name, role: s.role, phone: s.phone, shift: s.shift, status: s.status };
+  s && {
+    id: s.id,
+    name: s.name,
+    role: s.role,
+    phone: s.phone,
+    shift: s.shift,
+    status: s.status,
+    organizationId: s.organizationId,
+    branchId: s.branchId,
+  };
 
 export const presentInvoice = (v) =>
   v && {
     id: v.id,
     invoiceNo: invoiceNoOf(v.invoiceNo),
     patient: v.patient && { id: v.patient.id, user: v.patient.user },
-    items: (v.items || []).map((i) => ({ description: i.description, amount: rupees(i.amountPaise) })),
+    items: (v.items || []).map((i) => ({
+      description: i.description,
+      quantity: i.quantity,
+      unitPrice: rupees(i.unitPricePaise),
+      tax: rupees(i.taxPaise),
+      discount: rupees(i.discountPaise),
+      amount: rupees(i.amountPaise),
+    })),
     total: rupees(v.totalPaise),
     status: v.status,
     createdAt: v.createdAt,
     paidAt: v.paidAt,
+    organizationId: v.organizationId,
+    branchId: v.branchId,
   };
 
 export const presentRx = (r) =>
@@ -82,6 +120,8 @@ export const presentRx = (r) =>
     createdAt: r.createdAt,
     doctor: presentDoctor(r.doctor),
     patient: presentPatient(r.patient),
+    organizationId: r.organizationId,
+    branchId: r.branchId,
     scan: r.scan
       ? {
           id: r.scan.id,

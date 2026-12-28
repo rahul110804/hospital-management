@@ -1,6 +1,6 @@
 # MediSync HMS
 
-**MediSync Hospital Management System** — a full-stack healthcare platform built with React + Express + Prisma + PostgreSQL (Supabase). Features role-based access for admins, doctors, and patients; cookie-based authentication with rotating refresh tokens; mandatory MFA/TOTP for clinical staff; email verification; handwritten prescription scanning via Cloudflare AI vision; appointment scheduling; billing/invoicing; and comprehensive audit logging.
+**MediSync Hospital Management System** — a full-stack healthcare platform built with React + Express + Prisma + PostgreSQL (Supabase). Features **multi-tenant architecture** with strict Organization/Branch data isolation, role-based access for admins, doctors, and patients; cookie-based authentication with rotating refresh tokens; mandatory MFA/TOTP for clinical staff; email verification; handwritten prescription scanning via Cloudflare AI vision; appointment scheduling; billing/invoicing; and comprehensive audit logging.
 
 ---
 
@@ -8,6 +8,7 @@
 
 - [Tech Stack](#tech-stack)
 - [Architecture Overview](#architecture-overview)
+- [Multi-Tenant Architecture](#multi-tenant-architecture)
 - [Database Schema](#database-schema)
 - [Authentication & Security](#authentication--security)
   - [Session Management](#session-management)
@@ -29,6 +30,11 @@
 - [Getting Started](#getting-started)
 - [Development Scripts](#development-scripts)
 - [Project Structure](#project-structure)
+- [Key Implementation Details](#key-implementation-details)
+- [Security Checklist](#security-checklist)
+- [License](#license)
+- [Contributing](#contributing)
+- [Support](#support)
 
 ---
 
@@ -53,47 +59,103 @@
 ## Architecture Overview
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                           Client (React + Vite)                      │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌───────────┐  │
-│  │   Admin     │  │  Doctor     │  │  Patient    │  │   Auth    │  │
-│  │   Shell     │  │   Shell     │  │   Shell     │  │  Pages    │  │
-│  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘  └─────┬─────┘  │
-│         │                │                │                │        │
-│         └────────────────┼────────────────┼────────────────┘        │
-│                          ▼                ▼                         │
-│                   ┌─────────────────────────────────┐              │
-│                   │      AuthContext (state)        │              │
-│                   │  login, register, logout, mfa,  │              │
-│                   │  changePassword, verifyEmail,   │              │
-│                   │  sendVerification, resend...    │              │
-│                   └──────────────┬──────────────────┘              │
-│                                  │                                 │
-│                    API calls (axios + cookie jar)                  │
-└──────────────────────────────┼─────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           Client (React + Vite)                              │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌───────────┐          │
+│  │   Admin     │  │  Doctor     │  │  Patient    │  │   Auth    │          │
+│  │   Shell     │  │   Shell     │  │   Shell     │  │  Pages    │          │
+│  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘  └─────┬─────┘          │
+│         │                │                │                │                 │
+│         └────────────────┼────────────────┼────────────────┘                 │
+│                          ▼                ▼                                  │
+│                   ┌─────────────────────────────────┐                        │
+│                   │      AuthContext (state)        │                        │
+│                   │  login, register, logout, mfa,  │                        │
+│                   │  changePassword, verifyEmail,   │                        │
+│                   │  sendVerification, resend...    │                        │
+│                   │  switchContext (org/branch)     │                        │
+│                   └──────────────┬──────────────────┘                        │
+│                                  │                                           │
+│                    API calls (axios + cookie jar + x-org/x-branch headers)   │
+└──────────────────────────────┼──────────────────────────────────────────────┘
                                │ HTTPS (cookies: HttpOnly, Secure, SameSite=Lax)
                                ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                          Server (Express 5)                          │
-│  ┌────────────┐ ┌──────────┐ ┌─────────┐ ┌────────┐ ┌───────────┐  │
-│  │   Auth     │ │   MFA    │ │  Scan   │ │ Change │ │  Email    │  │
-│  │ Controller │ │Controller│ │Controller│ │Password│ │Verification│ │
-│  └─────┬──────┘ └────┬─────┘ └────┬────┘ └────┬───┘ └─────┬─────┘  │
-│        │             │            │           │            │        │
-│  ┌─────┴─────────────┴────────────┴───────────┴────────────┴────┐  │
-│  │                    Middleware Layer                             │  │
-│  │  cookieParser • helmet • cors • rateLimit • auditLog • auth    │  │
-│  └────────────────────────────┬──────────────────────────────────┘  │
-│                               │                                     │
-│  ┌────────────────────────────┴──────────────────────────────────┐  │
-│  │                    Prisma ORM → PostgreSQL (Supabase)          │  │
-│  │  User, Session, Patient, Doctor, Appointment, Prescription,   │  │
-│  │  PrescriptionScan, PrescriptionScanItem, RxAccuracy, Invoice, │  │
-│  │  AuditLog, MfaBackupCode, EmailVerificationToken,             │  │
-│  │  PasswordResetToken, RefreshToken                             │  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          Server (Express 5)                                  │
+│  ┌────────────┐ ┌──────────┐ ┌─────────┐ ┌────────┐ ┌───────────┐ ┌────────┐│
+│  │   Auth     │ │   MFA    │ │  Scan   │ │ Change │ │  Email    │ │ Admin  ││
+│  │ Controller │ │Controller│ │Controller│ │Password│ │Verification│ │Controller││
+│  └─────┬──────┘ └────┬─────┘ └────┬────┘ └────┬───┘ └─────┬─────┘ └────┬───┘│
+│        │             │            │           │            │            │     │
+│  ┌─────┴─────────────┴────────────┴───────────┴────────────┴────────────┴────┐│
+│  │                    Middleware Layer                                         ││
+│  │  cookieParser • helmet • cors • rateLimit • auditLog • auth (tenant-aware) ││
+│  └────────────────────────────┬──────────────────────────────────────────────┘│
+│                               │                                               │
+│  ┌────────────────────────────┴──────────────────────────────────────────────┐│
+│  │                    Prisma ORM → PostgreSQL (Supabase)                      ││
+│  │  Organization, Branch, OrganizationUser, UserBranch (multi-tenant core)   ││
+│  │  User, Session, Patient, Doctor, Appointment, Prescription,               ││
+│  │  PrescriptionScan, PrescriptionScanItem, RxAccuracy, Invoice,             ││
+│  │  AuditLog, MfaBackupCode, EmailVerificationToken,                         ││
+│  │  PasswordResetToken, RefreshToken, Staff, Consent                         ││
+│  └────────────────────────────────────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## Multi-Tenant Architecture
+
+MediSync HMS implements **strict multi-tenancy** with a two-level hierarchy:
+
+### Hierarchy
+```
+Organization (Hospital/Healthcare System)
+    └── Branch (Facility/Clinic Location)
+```
+
+### Data Isolation Model
+
+| Level | Scope | Enforcement |
+|-------|-------|-------------|
+| **Organization** | Top-level tenant (e.g., "City Health Network") | All clinical/operational tables have `organizationId` FK |
+| **Branch** | Physical facility (e.g., "Main Campus", "Downtown Clinic") | All clinical/operational tables have `branchId` FK |
+
+### Core Principles
+
+1. **Every data row belongs to an organization** (and optionally a branch)
+2. **No cross-tenant queries possible** — all queries filtered by active context
+3. **Users can belong to multiple organizations/branches** via junction tables
+4. **Active context** set via `x-organization-id` and `x-branch-id` headers
+5. **Middleware validates membership** before applying context
+
+### Junction Tables
+
+| Table | Purpose |
+|-------|---------|
+| `OrganizationUser` | User ↔ Organization membership (role per org, default flag) |
+| `UserBranch` | User ↔ Branch membership (default flag) |
+
+### Context Switching Flow
+
+```
+Client                          Server
+  │                                │
+  │  x-organization-id: <uuid>    │
+  │  x-branch-id: <uuid>    ────►  │ protect middleware:
+  │                                │   1. Verify JWT → req.user
+  │                                │   2. Check orgHeader vs OrganizationUser
+  │                                │   3. Check branchHeader vs UserBranch
+  │                                │   4. Attach activeOrganizationId/activeBranchId to req.user
+  │                                │
+  │  ◄─────────────────────────────  │ Response with tenant-scoped data
+```
+
+### Middleware: `requireTenant`
+
+- **Admin**: Can operate without active context (manages across tenants)
+- **Doctor/Patient**: Must have `activeOrganizationId` set (enforced by `requireTenant`)
 
 ---
 
@@ -103,48 +165,52 @@
 
 ```prisma
 enum Role { admin, doctor, patient }
-enum UserStatus { active, suspended, pending_verification }
-enum AppointmentStatus { booked, completed, cancelled, no_show }
-enum RxStatus { draft, verified, cancelled }
-enum ScanStatus { draft, verified, failed }
-enum InvoiceStatus { draft, issued, paid, voided, overdue }
-enum PaymentMethod { cash, card, upi, insurance, other }
-enum AuditAction {
-  user_login, user_logout, user_register, user_failed_login,
-  mfa_setup, mfa_verify, mfa_disable, mfa_backup_used,
-  password_change, password_reset_request, password_reset_complete,
-  email_verification_sent, email_verification_complete, email_verification_resend,
-  admin_user_create, admin_user_update, admin_user_delete, admin_user_suspend,
-  admin_role_change, admin_doctor_approve,
-  patient_create, patient_update, patient_delete,
-  doctor_create, doctor_update, doctor_delete, doctor_approve,
-  appointment_create, appointment_update, appointment_cancel,
-  prescription_create, prescription_update, prescription_delete,
-  prescription_scan, prescription_scan_review,
-  invoice_create, invoice_update, invoice_payment, invoice_void
-}
+enum UserStatus { active, pending, suspended }
+enum ActiveStatus { active, inactive }
+enum Gender { male, female, other }
+enum Shift { morning, evening, night }
+enum AppointmentStatus { booked, completed, cancelled }
+enum AppointmentType { in_person, tele }
+enum InvoiceStatus { pending, paid }
+enum RxStatus { draft, verified }
+enum RxSource { manual, ocr }
+enum ScanStatus { draft, verified, expired }
 ```
 
-### Core Models
+### Multi-Tenant Core Models
 
 | Model | Key Fields | Relations |
 |-------|------------|-----------|
-| **User** | id, email, passwordHash, name, phone, role, status, mfaEnabled, mfaSecret, mfaBackupCodesCount, emailVerified, emailVerifiedAt, passwordChangedAt, lastLoginAt, failedLoginAttempts, lockedUntil, createdAt, updatedAt | sessions[], patient?, doctor?, auditLogs[], mfaBackupCodes[], emailVerificationTokens[], passwordResetTokens[], refreshTokens[] |
-| **Session** | id, userId, userAgent, ip, expiresAt, revokedAt, createdAt | user |
-| **Patient** | id, userId (unique), dob, gender, bloodGroup, allergies, chronicConditions, emergencyContact, address, deletedAt | user, appointments[], prescriptions[], invoices[] |
-| **Doctor** | id, userId (unique), specialization, licenseNumber, licenseExpiry, consultationFee, experienceYears, bio, qualification, clinicAddress, availableDays (Json), availableHours (Json), isApproved, approvedAt, approvedById, deletedAt | user, appointments[], prescriptions[], approvedBy |
-| **Appointment** | id, patientId, doctorId, scheduledAt, durationMin, status, reason, notes, createdAt, updatedAt | patient, doctor |
-| **Prescription** | id, patientId, doctorId, appointmentId?, diagnosis, notes, status, source (manual/ocr), verifiedByUserId?, verifiedAt?, imageUrl?, createdAt, updatedAt | patient, doctor, appointment?, items[], scans[] |
-| **PrescriptionItem** | id, prescriptionId, name, dosage, frequency, duration, notes, ocrConfidence?, position | prescription |
-| **PrescriptionScan** | id, prescriptionId, status, imageUrl?, provider, model, rawAiOutput?, patientNameMatch?, confidenceScore?, expiresAt | prescription, items[], accuracy? |
-| **PrescriptionScanItem** | id, scanId, name, dosage, frequency, duration, notes, ocrConfidence?, position, needsReview, userConfirmed, editedByUser, originalName? | scan |
-| **RxAccuracy** | id, scanId (unique), editedCount, addedCount, removedCount, matchRate | scan |
-| **Invoice** | id, patientId, doctorId?, appointmentId?, amount, tax, discount, status, paymentMethod?, paymentRef?, issuedAt, dueAt, paidAt, notes, createdAt, updatedAt | patient, doctor?, appointment? |
-| **AuditLog** | id, userId?, action, entity, entityId, metadata (Json), ip?, userAgent?, createdAt | user? |
-| **MfaBackupCode** | id, userId, codeHash, usedAt?, createdAt | user |
-| **EmailVerificationToken** | id, userId, tokenHash, expiresAt, usedAt?, createdAt | user |
-| **PasswordResetToken** | id, userId, tokenHash, expiresAt, usedAt?, createdAt | user |
-| **RefreshToken** | id, userId, tokenHash, expiresAt, revokedAt?, createdAt | user |
+| **Organization** | id, name, slug (unique), status, createdAt, updatedAt, deletedAt | branches[], organizationUsers[], patients[], doctors[], appointments[], encounters[], prescriptions[], prescriptionScans[], invoices[], staff[], consents[], auditLogs[] |
+| **Branch** | id, organizationId, name, code, address, phone, status, createdAt, updatedAt, deletedAt | organization, userBranches[], patients[], doctors[], appointments[], encounters[], prescriptions[], prescriptionScans[], invoices[], staff[], consents[], auditLogs[] |
+| **OrganizationUser** | id, userId, organizationId, role, isDefault, createdAt | user, organization |
+| **UserBranch** | id, userId, branchId, isDefault, createdAt | user, branch |
+
+> **Unique Constraints**: `OrganizationUser` on `[userId, organizationId]`, `UserBranch` on `[userId, branchId]`, `Branch` on `[organizationId, code]`
+
+### Clinical & Operational Models (All Tenant-Scoped)
+
+| Model | Key Fields | Tenant Fields | Relations |
+|-------|------------|---------------|-----------|
+| **User** | id, email, passwordHash, name, role, status, activeOrganizationId?, activeBranchId?, emailVerifiedAt, failedLogins, lockedUntil, lastLoginAt, passwordChangedAt, mfaEnabled, mfaSecret, createdAt, updatedAt, deletedAt | activeOrganizationId, activeBranchId | patient?, doctor?, sessions[], organizationUsers[], userBranches[], ... |
+| **Session** | id, userId, organizationId?, branchId?, tokenHash, userAgent, ip, expiresAt, revokedAt, createdAt | organizationId, branchId | user |
+| **Patient** | id, organizationId?, branchId?, userId (unique), uhidNo (auto), abhaNumber?, abhaAddress?, dateOfBirth?, gender, bloodGroup, phone, address, emergencyContactName, emergencyContactPhone, createdAt, updatedAt, deletedAt | organizationId, branchId | user, organization?, branch?, allergies[], appointments[], encounters[], prescriptions[], invoices[], consents[] |
+| **Doctor** | id, organizationId?, branchId?, userId (unique), registrationNo?, specialization, qualifications, feePaise, experienceYears, phone, slotMinutes, status, createdAt, updatedAt, deletedAt | organizationId, branchId | user, organization?, branch?, schedules[], leaves[], appointments[], encounters[], prescriptions[] |
+| **Appointment** | id, organizationId?, branchId?, patientId, doctorId, date, startMinute, type, reason, status, tokenNo?, createdAt, updatedAt | organizationId, branchId | patient, doctor, organization?, branch?, encounter?, prescriptions[], invoices[] |
+| **Encounter** | id, organizationId?, branchId?, patientId, doctorId, appointmentId?, chiefComplaint, vitals (Json), diagnosis, notes, createdAt, updatedAt | organizationId, branchId | patient, doctor, appointment?, organization?, branch? |
+| **Prescription** | id, organizationId?, branchId?, patientId, doctorId, appointmentId?, diagnosis, notes, status, source, imageUrl?, verifiedByUserId?, verifiedAt?, createdAt, updatedAt | organizationId, branchId | patient, doctor, appointment?, organization?, branch?, items[], scan?, rxAccuracy? |
+| **PrescriptionItem** | id, prescriptionId, medicineId?, name, dosage, frequency, duration, notes, ocrConfidence?, position | (via prescription) | prescription, medicine? |
+| **PrescriptionScan** | id, organizationId?, branchId?, prescriptionId (unique), status, imageUrl?, provider, model, rawAiOutput?, patientNameMatch?, confidenceScore?, createdAt, updatedAt, expiresAt | organizationId, branchId | prescription, organization?, branch?, items[], rxAccuracy? |
+| **Invoice** | id, organizationId?, branchId?, invoiceNo (auto), patientId, appointmentId?, totalPaise, status, paidAt?, createdAt, updatedAt | organizationId, branchId | patient, appointment?, organization?, branch?, items[], payments[] |
+| **InvoiceItem** | id, invoiceId, description, quantity, unitPricePaise, taxPaise, discountPaise, amountPaise, position | (via invoice) | invoice |
+| **Staff** | id, organizationId?, branchId?, name, role, phone, shift, status, createdAt, updatedAt, deletedAt | organizationId, branchId | organization?, branch? |
+| **Consent** | id, organizationId?, branchId?, patientId, purpose, policyVersion, source, ip?, grantedAt, revokedAt? | organizationId, branchId | patient, organization?, branch? |
+| **AuditLog** | id, organizationId?, branchId?, actorId?, actorRole?, action, entity?, entityId?, ip?, userAgent?, meta?, createdAt | organizationId, branchId | organization?, branch? |
+
+> **All clinical tables** (`Patient`, `Doctor`, `Appointment`, `Encounter`, `Prescription`, `PrescriptionScan`, `Invoice`, `Staff`, `Consent`) include:
+> - `organizationId` (FK to Organization, nullable for backward compatibility)
+> - `branchId` (FK to Branch, nullable)
+> - Indexes on both for query performance
 
 ---
 
@@ -152,28 +218,25 @@ enum AuditAction {
 
 ### Session Management
 
-- **Access Token**: Short-lived JWT (15 min) stored in memory on client, sent via `Authorization: Bearer` header
-- **Refresh Token**: Long-lived (7 days), HttpOnly cookie, rotating (new token issued on each use, old revoked)
-- **Session Record**: Server-side `Session` table tracks userAgent, IP, expiry, revocation
-- **Logout**: Revokes current session + clears cookies; "Logout everywhere" revokes all sessions for user
+**Standardized Transport Pattern:**
+- **Access Token**: Short-lived JWT (15 min) — **stored in memory only** (not in cookies/localStorage), sent via `Authorization: Bearer <token>` header on every request
+- **Refresh Token**: Long-lived (7 days), **HttpOnly cookie only**, rotating (new token issued on each use, old revoked)
+- **Session Record**: Server-side `Session` table tracks userAgent, IP, expiry, revocation, **plus optional organizationId/branchId for tenant-scoped sessions**
+- **Logout**: Revokes current session + clears refresh cookie; "Logout everywhere" revokes all sessions for user
+- **CSRF Protection**: Access token in header + SameSite=Lax refresh cookie provides defense-in-depth; no double-submit cookie needed
 
-**Cookies:**
+**Cookies (only refresh_token):**
 ```javascript
-// Access token cookie (short-lived, for middleware convenience)
-res.cookie('access_token', token, {
-  httpOnly: true,
-  secure: true,
-  sameSite: 'lax',
-  maxAge: 15 * 60 * 1000 // 15 min
-});
-
-// Refresh token cookie (rotating)
+// Refresh token cookie (rotating, HttpOnly)
 res.cookie('refresh_token', token, {
   httpOnly: true,
   secure: true,
   sameSite: 'lax',
   maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
 });
+
+// Access token is returned in response body, stored in memory by client
+// Client sends: Authorization: Bearer <accessToken>
 ```
 
 ### MFA / TOTP (Admin & Doctor)
@@ -215,7 +278,11 @@ res.cookie('refresh_token', token, {
 #### Security Details
 - **TOTP**: RFC 6238, SHA-1, 30-second step, 6 digits, window ±1
 - **Backup Codes**: 10 × 8-char hex, bcrypt(cost=10), single-use, consumed on use
-- **Secret Storage**: Base32 in `User.mfaSecret` (not encrypted at rest — protect DB)
+- **Secret Storage**: Base32 in `User.mfaSecret`, **encrypted at rest** via envelope encryption (AES-256-GCM)
+  - Format: `v1$<base64_iv>$<base64_ciphertext>$<base64_auth_tag>`
+  - Per-record random IV (12 bytes), auth tag (16 bytes)
+  - Master key from `MFA_MASTER_KEY` (32-byte base64-decoded), key versioning for rotation
+  - Legacy plaintext secrets handled gracefully during migration
 - **Rate Limiting**: 5 attempts per 15 min per IP on verify endpoints
 
 ### Email Verification
@@ -225,14 +292,15 @@ res.cookie('refresh_token', token, {
 **Rate Limit:** 1 request per 60 seconds per user (cooldown)
 
 #### Flow
-1. **Register** → Creates user with `status: pending_verification`, `emailVerified: false`
+1. **Register** → Creates user with `status: pending`, `emailVerified: false`
 2. **POST `/api/auth/email/send`** → Creates `EmailVerificationToken`, sends HTML email with link: `https://app.com/verify-email#token=<token>`
 3. **User clicks link** → Frontend `VerifyEmail` page reads token from `window.location.hash`
 4. **POST `/api/auth/email/verify`** with `{ token }`
    - Validates token hash, checks expiry
    - Marks `emailVerified: true`, `emailVerifiedAt: now`, `status: active`
    - Deletes token, logs audit
-4. **Resend**: **POST `/api/auth/email/resend`** (respects 60s cooldown)
+
+> Note: `POST /api/auth/email/resend` is a sibling endpoint (not a sequential step) that re-issues a verification token when the 15-min TTL expires, respecting a 60s cooldown.
 
 #### Email Templates
 - **Verification**: Branded HTML + plain text, includes expiry notice, support contact
@@ -275,12 +343,13 @@ res.cookie('refresh_token', token, {
 | **Dashboard** | System stats, user management | My appointments, patients, prescriptions | My appointments, prescriptions, invoices |
 | **User Management** | Create/update/delete/suspend any user, role changes | — | — |
 | **Doctor Approval** | Approve/reject doctor registrations | — | — |
-| **Patient Management** | Full CRUD | View assigned patients only | Own profile only |
-| **Appointments** | View all | Create (for patients), update own, view own | Book, view own, cancel own |
-| **Prescriptions** | View all | Create (manual + scan), review scans, view own | View own (verified only) |
+| **Organization/Branch Management** | Full CRUD, context switching | — | — |
+| **Patient Management** | Full CRUD (tenant-scoped) | View assigned patients only | Own profile only |
+| **Appointments** | View all (tenant-scoped) | Create (for patients), update own, view own | Book, view own, cancel own |
+| **Prescriptions** | View all (tenant-scoped) | Create (manual + scan), review scans, view own | View own (verified only) |
 | **Prescription Scan (OCR)** | — | **Full access** (scan → review → verify) | — |
-| **Billing/Invoices** | Full CRUD | View own patients' invoices | View own, pay |
-| **Audit Logs** | View all, filter | — | — |
+| **Billing/Invoices** | Full CRUD (tenant-scoped) | View own patients' invoices | View own, pay |
+| **Audit Logs** | View all (tenant-scoped), filter | — | — |
 | **Settings** | Change password, MFA setup | Change password, MFA setup | Change password |
 | **MFA** | **Mandatory** | **Mandatory** | Optional |
 
@@ -294,8 +363,9 @@ res.cookie('refresh_token', token, {
 
 ### Middleware (Backend)
 ```javascript
-// requireAuth - validates access token, attaches req.user
-// requireRole('admin', 'doctor') - checks req.user.role
+// protect - validates access token, attaches req.user with activeOrganizationId/activeBranchId
+// allow(...roles) - checks req.user.role
+// requireTenant - ensures activeOrganizationId present (skips for admin)
 // requireDoctorProfile - loads Doctor profile, attaches req.doctor
 ```
 
@@ -304,19 +374,19 @@ res.cookie('refresh_token', token, {
 ## Core Features
 
 ### Patient Management
-- **Admin**: Full CRUD, search, filter by status, pagination
+- **Admin**: Full CRUD, search, filter by status, pagination (tenant-scoped)
 - **Doctor**: List assigned patients (via appointments), view details
 - **Patient**: View/edit own profile (name, phone, DOB, gender, blood group, allergies, conditions, emergency contact, address)
 
 ### Doctor Management
-- **Admin**: Create doctor profiles, approve/reject registrations, update details, suspend
+- **Admin**: Create doctor profiles, approve/reject registrations, update details, suspend (tenant-scoped)
 - **Doctor**: View own profile, update availability (days/hours as JSON), bio, qualification, clinic address
 - **Availability**: Stored as JSON arrays — `availableDays: ["mon","wed","fri"]`, `availableHours: {"start":"09:00","end":"17:00"}`
 
 ### Appointment Scheduling
 - **Patient**: Book with available doctors (sees doctor's availability), cancel own
 - **Doctor**: View upcoming/past appointments, mark completed/no-show, add notes
-- **Admin**: View all, filter by status/doctor/patient/date range
+- **Admin**: View all, filter by status/doctor/patient/date range (tenant-scoped)
 - **Status Flow**: `booked` → `completed` | `cancelled` | `no_show`
 - **Conflict Prevention**: Server-side validation prevents double-booking
 
@@ -355,13 +425,13 @@ res.cookie('refresh_token', token, {
    - All `needsReview` items have `userConfirmed: true`
    - Diagnosis not placeholder
    - No duplicate lines
-4. **Transaction** (atomic):
+5. **Transaction** (atomic):
    - Marks `PrescriptionScan.status = verified`, stores `confidenceScore` (avg)
    - Updates `PrescriptionScanItem` (needsReview=false, userConfirmed=true, editedByUser flag)
    - **Replaces** `PrescriptionItem[]` with doctor's final version
    - Updates `Prescription` (status: verified, verifiedByUserId, verifiedAt, diagnosis, notes)
    - Creates/updates `RxAccuracy` (editedCount, addedCount, removedCount, matchRate%)
-5. **Audit Log**: Full detail including accuracy metrics
+6. **Audit Log**: Full detail including accuracy metrics
 
 #### Safety Features
 - **Name Mismatch Detection**: Tokenizes names, filters titles (Mr/Mrs/Dr), flags zero overlap
@@ -372,17 +442,18 @@ res.cookie('refresh_token', token, {
 - **Expiry**: Scans auto-expire after 7 days (`expiresAt`)
 
 ### Billing & Invoicing
-- **Invoice**: Patient, optional doctor/appointment, amount, tax, discount, status, payment method, reference
-- **Status Flow**: `draft` → `issued` → `paid` | `voided` | `overdue`
-- **Payment Methods**: cash, card, upi, insurance, other
-- **Admin/Doctor**: Create, update, mark paid, void
-- **Patient**: View own, see due/overdue
+- **Invoice**: Patient, optional appointment, line items (description, quantity, unit price, tax, discount, line total), computed total, status, paidAt
+- **InvoiceItem**: Each line stores quantity, unitPricePaise, taxPaise, discountPaise, and the reconciled amountPaise (line total); totals are summed server-side inside a transaction
+- **Status Flow**: `pending` → `paid` (mark-paid records a `Payment` row)
+- **Payment Methods**: cash, card, upi (recorded on `Payment`)
+- **Admin**: Create (tenant-scoped), list, mark paid
+- **Patient**: View own invoices
 
 ### Audit Logging
 Every significant action writes an `AuditLog` entry:
-- **Fields**: userId (nullable), action (enum), entity, entityId, metadata (JSON), ip, userAgent, createdAt
-- **Coverage**: Auth (login, logout, register, failed login), MFA (setup, verify, disable, backup used), Password (change, reset), Email (sent, verified, resent), Admin (user/doctor CRUD, role change, approve), Patient/Doctor/Appointment/Prescription/Invoice CRUD, Scan (create, review)
-- **Query**: Admin can filter by user, action, entity, date range
+- **Fields**: userId (nullable), action (enum), entity, entityId, metadata (JSON), ip, userAgent, createdAt, **organizationId, branchId**
+- **Coverage**: Auth (login, logout, register, failed login), MFA (setup, verify, disable, backup used), Password (change, reset), Email (sent, verified, resent), Admin (user/doctor CRUD, role change, approve, org/branch CRUD), Patient/Doctor/Appointment/Prescription/Invoice CRUD, Scan (create, review)
+- **Query**: Admin can filter by user, action, entity, date range (tenant-scoped)
 
 ---
 
@@ -417,24 +488,38 @@ Every significant action writes an `AuditLog` entry:
 ### Admin (`/api/admin`)
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/users` | List users (paginated, filterable) |
-| POST | `/users` | Create user (any role) |
-| PATCH | `/users/:id` | Update user (role, status, etc.) |
-| DELETE | `/users/:id` | Soft delete user |
-| POST | `/users/:id/suspend` | Suspend/unsuspend |
-| GET | `/doctors/pending` | List pending doctor approvals |
-| POST | `/doctors/:id/approve` | Approve doctor |
-| POST | `/doctors/:id/reject` | Reject doctor |
-| GET | `/audit-logs` | Query audit logs (filters, pagination) |
-| GET | `/stats` | Dashboard statistics |
+| GET | `/stats` | Dashboard statistics (tenant-scoped) |
+| GET | `/audit-logs` | Query audit logs (filters, pagination, tenant-scoped) |
+| GET | `/organizations` | List organizations |
+| POST | `/organizations` | Create organization |
+| GET | `/branches` | List branches (filterable by organizationId) |
+| POST | `/branches` | Create branch |
+| POST | `/context` | Switch active organization/branch context |
+| GET | `/doctors` | List doctors (tenant-scoped) |
+| POST | `/doctors` | Create doctor |
+| PUT | `/doctors/:id` | Update doctor |
+| DELETE | `/doctors/:id` | Soft delete doctor |
+| GET | `/patients` | List patients (tenant-scoped) |
+| POST | `/patients` | Create patient |
+| PUT | `/patients/:id` | Update patient |
+| DELETE | `/patients/:id` | Soft delete patient |
+| GET | `/staff` | List staff (tenant-scoped) |
+| POST | `/staff` | Create staff |
+| PUT | `/staff/:id` | Update staff |
+| DELETE | `/staff/:id` | Soft delete staff |
+| GET | `/appointments` | List appointments (tenant-scoped) |
+| PATCH | `/appointments/:id/status` | Update appointment status |
+| GET | `/invoices` | List invoices (tenant-scoped) |
+| POST | `/invoices` | Create invoice |
+| PATCH | `/invoices/:id/pay` | Mark invoice paid |
 
 ### Doctor (`/api/doctor`)
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/patients` | My assigned patients |
-| GET | `/appointments` | My appointments (filterable) |
+| GET | `/patients` | My assigned patients (tenant-scoped) |
+| GET | `/appointments` | My appointments (filterable, tenant-scoped) |
 | PATCH | `/appointments/:id` | Update status/notes |
-| GET | `/prescriptions` | My prescriptions |
+| GET | `/prescriptions` | My prescriptions (tenant-scoped) |
 | POST | `/prescriptions` | Create manual prescription |
 | POST | `/scan` | Scan prescription (multipart) |
 | POST | `/scan/:scanId/review` | Review & verify scan |
@@ -455,7 +540,7 @@ Every significant action writes an `AuditLog` entry:
 ### Invoices (`/api/invoices`)
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/` | Admin/Doctor | List (filterable) |
+| GET | `/` | Admin/Doctor | List (filterable, tenant-scoped) |
 | POST | `/` | Admin/Doctor | Create |
 | GET | `/:id` | Admin/Doctor/Patient* | View (*own only) |
 | PATCH | `/:id` | Admin/Doctor | Update |
@@ -482,8 +567,9 @@ Every significant action writes an `AuditLog` entry:
 | `/admin` | `AdminDashboard.jsx` | Stats cards, recent activity, quick actions |
 | `/admin/users` | `UserManagement.jsx` | Table: search, filter role/status, paginate, CRUD modals |
 | `/admin/doctors` | `DoctorManagement.jsx` | Pending approvals, approved list, approve/reject |
-| `/admin/audit-logs` | `AuditLogs.jsx` | Filterable table (user, action, entity, date) |
-| `/admin/settings` | `AdminSettings.jsx` | System settings placeholder |
+| `/admin/organizations` | `OrganizationManagement.jsx` | List/create organizations |
+| `/admin/branches` | `BranchManagement.jsx` | List/create branches (filter by org) |
+| `/admin/audit` | `AuditLog.jsx` | Filterable table (user, action, entity, date) |
 
 ### Doctor Shell (`/doctor/*`)
 | Route | Component | Description |
@@ -549,6 +635,9 @@ AI_DEBUG="true"                     # log raw AI output (dev only)
 
 # Rate Limits
 RX_SCAN_DAILY_LIMIT="40"            # scans per doctor per day
+
+# MFA Encryption
+MFA_MASTER_KEY="<base64-encoded-32-byte-key>"  # Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 # Frontend URL (for CORS)
 CLIENT_URL="http://localhost:5173"
@@ -641,13 +730,13 @@ medisync-hms/
 │   │   │   ├── layout/              # DashboardLayout, shells
 │   │   │   └── ui/                  # Reusable UI (Button, Input, Modal, Table, etc.)
 │   │   ├── context/
-│   │   │   └── AuthContext.jsx      # Complete auth state + methods
+│   │   │   └── AuthContext.jsx      # Complete auth state + methods (incl. MFA, email verify, change password, context switching)
 │   │   ├── hooks/                   # Custom hooks
 │   │   ├── lib/
-│   │   │   └── api.js               # Axios instance + interceptors
+│   │   │   └── api.js               # Axios instance + interceptors (auto-attaches x-org/x-branch headers from auth context)
 │   │   ├── pages/
 │   │   │   ├── auth/                # Login, Register, VerifyEmail, MFAVerify, ForgotPassword, ResetPassword
-│   │   │   ├── admin/               # Admin dashboard, users, doctors, audit, settings
+│   │   │   ├── admin/               # Admin dashboard, users, doctors, organizations, branches, audit, settings
 │   │   │   ├── doctor/              # Doctor dashboard, appointments, patients, prescriptions, scan, profile
 │   │   │   ├── patient/             # Patient dashboard, appointments, prescriptions, invoices, profile
 │   │   │   └── settings/            # ChangePassword, MFASetup
@@ -661,7 +750,7 @@ medisync-hms/
 │
 ├── server/                          # Express + Prisma backend
 │   ├── prisma/
-│   │   └── schema.prisma            # Complete database schema
+│   │   └── schema.prisma            # Complete database schema (multi-tenant)
 │   ├── src/
 │   │   ├── config/
 │   │   │   ├── env.js               # Validated env (zod)
@@ -672,20 +761,20 @@ medisync-hms/
 │   │   │   ├── changePassword.controller.js
 │   │   │   ├── emailVerification.controller.js
 │   │   │   ├── scan.controller.js   # OCR scan + review
-│   │   │   ├── admin.controller.js
+│   │   │   ├── admin.controller.js  # Org/Branch CRUD, context switching, user/doctor/patient/staff/appt/invoice mgmt
 │   │   │   ├── doctor.controller.js
 │   │   │   ├── patient.controller.js
 │   │   │   └── invoice.controller.js
 │   │   ├── middleware/
-│   │   │   ├── auth.js              # requireAuth, requireRole, requireDoctorProfile
-│   │   │   ├── audit.js             # Automatic audit logging
+│   │   │   ├── auth.js              # protect, allow, requireTenant (tenant-aware)
+│   │   │   ├── audit.js             # Automatic audit logging (tenant-aware)
 │   │   │   ├── rateLimit.js         # Express rate limiter
 │   │   │   ├── upload.js            # Multer + image hardening (sharp)
 │   │   │   └── validation.js        # Zod validation middleware
 │   │   ├── routes/
 │   │   │   ├── auth.routes.js
 │   │   │   ├── mfa.routes.js
-│   │   │   ├── admin.routes.js
+│   │   │   ├── admin.routes.js      # Includes /organizations, /branches, /context
 │   │   │   ├── doctor.routes.js
 │   │   │   ├── patient.routes.js
 │   │   │   └── invoice.routes.js
@@ -695,10 +784,11 @@ medisync-hms/
 │   │   │   └── cloudflareAi.js      # Prescription OCR (vision model)
 │   │   ├── utils/
 │   │   │   ├── http.js              # HttpError class
-│   │   │   ├── audit.js             # audit() helper
+│   │   │   ├── audit.js             # audit() helper (auto-captures org/branch from req)
 │   │   │   ├── profiles.js          # doctorOf(), patientOf()
 │   │   │   ├── validators.js        # firstError(), etc.
-│   │   │   └── crypto.js            # token hashing, bcrypt wrappers
+│   │   │   ├── crypto.js            # token hashing, bcrypt wrappers
+│   │   │   └── mfaCrypto.js         # AES-256-GCM envelope encryption for MFA secrets
 │   │   └── index.js                 # Express app entry
 │   ├── package.json
 │   └── .env.example
@@ -710,6 +800,27 @@ medisync-hms/
 ---
 
 ## Key Implementation Details
+
+### Multi-Tenant Context Switching
+
+**Client-side (api.js + AuthContext):**
+```javascript
+// AuthContext stores activeOrganizationId, activeBranchId from /api/auth/me
+// api.js interceptor automatically attaches headers:
+config.headers["x-organization-id"] = user.activeOrganizationId;
+config.headers["x-branch-id"] = user.activeBranchId;
+
+// Context switch:
+await api.post("/admin/context", { organizationId, branchId });
+// Updates user in AuthContext, subsequent requests use new headers
+```
+
+**Server-side (protect middleware):**
+```javascript
+// Validates headers against OrganizationUser/UserBranch junction tables
+// Only applies if user has membership
+// Attaches activeOrganizationId/activeBranchId to req.user
+```
 
 ### Prescription Scan Accuracy Metrics
 The `RxAccuracy` model tracks AI vs Doctor agreement:
@@ -736,7 +847,7 @@ All uploaded images processed via `sharp`:
 
 ### Account Lockout
 - 5 failed logins → `lockedUntil = now + 15 min`
-- `failedLoginAttempts` reset on successful login
+- `failedLogins` reset on successful login
 - Admin can unlock via user update
 
 ### Password Security
@@ -749,17 +860,19 @@ All uploaded images processed via `sharp`:
 
 ## Security Checklist
 
-- [x] HttpOnly, Secure, SameSite=Lax cookies
+- [x] HttpOnly, Secure, SameSite=Lax **refresh token cookie only**
+- [x] Access token in **Authorization: Bearer header** (in-memory, not in cookies)
 - [x] Rotating refresh tokens (reuse detection)
 - [x] Short-lived access tokens (15 min)
 - [x] bcrypt cost 12 for passwords
 - [x] TOTP (RFC 6238) with backup codes
+- [x] **MFA secrets encrypted at rest** (AES-256-GCM envelope encryption with per-record IV + auth tag, key versioning)
 - [x] Mandatory MFA for clinical roles
 - [x] Email verification at registration
 - [x] Password reset tokens (15 min TTL, single-use)
 - [x] Rate limiting on auth endpoints
 - [x] Account lockout after failed attempts
-- [x] Audit logging on all sensitive actions
+- [x] Audit logging on all sensitive actions (tenant-aware)
 - [x] Helmet security headers
 - [x] CORS restricted to client origin
 - [x] Zod validation on all inputs
@@ -767,6 +880,7 @@ All uploaded images processed via `sharp`:
 - [x] Image upload hardening (EXIF strip, re-encode)
 - [x] No secrets in client bundle
 - [x] Environment-based config (no hardcoded secrets)
+- [x] **Multi-tenant data isolation** (Organization/Branch FKs, middleware validation, junction table membership checks)
 
 ---
 

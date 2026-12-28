@@ -8,6 +8,7 @@ import { hashToken, verifyAccess } from "../utils/tokens.js";
 import { firstError } from "../utils/validators.js";
 import { audit } from "../utils/audit.js";
 import { clearAuthCookies } from "../utils/tokens.js";
+import { encryptMfaSecret, decryptMfaSecret, isEncrypted, reEncryptMfaSecret } from "../utils/mfaCrypto.js";
 
 const MFA_ISSUER = "MediSync HMS";
 const BACKUP_CODE_COUNT = 8;
@@ -51,15 +52,18 @@ export const setupMfa = async (req, res) => {
   const otpauth = authenticator.keyuri(user.email, MFA_ISSUER, secret);
   const qrCodeDataUrl = await QRCode.toDataURL(otpauth);
 
+  // Encrypt the secret before storing
+  const encryptedSecret = encryptMfaSecret(secret);
+
   await prisma.user.update({
     where: { id: userId },
-    data: { mfaSecret: secret },
+    data: { mfaSecret: encryptedSecret },
   });
 
   audit(req, "auth.mfa_setup_started", "user", userId, null, user);
 
   res.json({
-    secret,
+    secret, // Return plaintext once for QR setup, never stored
     qrCode: qrCodeDataUrl,
     message: "Scan the QR code with your authenticator app, then verify with a 6-digit code.",
   });
@@ -81,7 +85,11 @@ export const verifyMfa = async (req, res) => {
   if (user.mfaEnabled) return res.status(400).json({ message: "MFA is already enabled" });
   if (!user.mfaSecret) return res.status(400).json({ message: "MFA setup not initiated" });
 
-  const valid = authenticator.check(code, user.mfaSecret);
+  // Decrypt secret for verification
+  const secret = decryptMfaSecret(user.mfaSecret);
+  if (!secret) return res.status(400).json({ message: "MFA setup not initiated" });
+
+  const valid = authenticator.check(code, secret);
   if (!valid) {
     audit(req, "auth.mfa_verify_failed", "user", userId, null, user);
     return res.status(400).json({ message: "Invalid code. Please try again." });
@@ -127,7 +135,11 @@ export const disableMfa = async (req, res) => {
     return res.status(400).json({ message: "Password is incorrect" });
   }
 
-  const valid = authenticator.check(code, user.mfaSecret);
+  // Decrypt secret for verification
+  const secret = decryptMfaSecret(user.mfaSecret);
+  if (!secret) return res.status(400).json({ message: "MFA secret not found" });
+
+  const valid = authenticator.check(code, secret);
   if (!valid) {
     const backupCode = await prisma.mfaBackupCode.findFirst({
       where: { userId, usedAt: null, codeHash: crypto.createHash("sha256").update(code).digest("hex") },
@@ -204,7 +216,11 @@ export const verifyMfaLogin = async (req, res) => {
   if (!user) return res.status(401).json({ message: "Invalid credentials" });
   if (!user.mfaEnabled || !user.mfaSecret) return res.status(400).json({ message: "MFA not configured" });
 
-  let valid = authenticator.check(code, user.mfaSecret);
+  // Decrypt secret for verification
+  const secret = decryptMfaSecret(user.mfaSecret);
+  if (!secret) return res.status(400).json({ message: "MFA secret not found" });
+
+  let valid = authenticator.check(code, secret);
   let usedBackup = false;
 
   if (!valid) {

@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { protect, allow } from "../middleware/auth.js";
+import { protect, allow, requireTenant } from "../middleware/auth.js";
 import { idParam } from "../middleware/validateId.js";
 import * as c from "../controllers/patient.controller.js";
 
 const router = Router();
-router.use(protect, allow("patient"));
+router.use(protect, allow("patient"), requireTenant);
 router.param("id", idParam);
 
 router.get("/stats", c.stats);

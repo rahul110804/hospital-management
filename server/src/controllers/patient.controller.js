@@ -11,18 +11,27 @@ import { USER_NAME, RX_INC, presentDoctor, presentAppointment, presentRx, presen
 const DOCTOR_INC = { doctor: { include: { user: USER_NAME } } };
 const ORDER = [{ date: "asc" }, { startMinute: "asc" }];
 
+// Build tenant-scoped where clause for patient
+const patientWhere = (patient, req) => {
+  const where = { patientId: patient.id };
+  if (req.user.activeOrganizationId) where.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) where.branchId = req.user.activeBranchId;
+  return where;
+};
+
 export const stats = async (req, res) => {
   const patient = await patientOf(req);
   const today = parseDay(todayStr());
+  const where = patientWhere(patient, req);
 
   const [upcoming, rxCount, pending] = await Promise.all([
     prisma.appointment.findMany({
-      where: { patientId: patient.id, status: "booked", date: { gte: today } },
+      where: { ...where, status: "booked", date: { gte: today } },
       include: DOCTOR_INC,
       orderBy: ORDER,
     }),
-    prisma.prescription.count({ where: { patientId: patient.id, status: "verified" } }),
-    prisma.invoice.aggregate({ where: { patientId: patient.id, status: "pending" }, _sum: { totalPaise: true } }),
+    prisma.prescription.count({ where: { ...where, status: "verified" } }),
+    prisma.invoice.aggregate({ where: { ...where, status: "pending" }, _sum: { totalPaise: true } }),
   ]);
 
   res.json({
@@ -33,9 +42,13 @@ export const stats = async (req, res) => {
   });
 };
 
-export const listDoctors = async (_, res) => {
+export const listDoctors = async (req, res) => {
+  const where = { status: "active", deletedAt: null, user: { status: "active", deletedAt: null } };
+  if (req.user.activeOrganizationId) where.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) where.branchId = req.user.activeBranchId;
+
   const doctors = await prisma.doctor.findMany({
-    where: { status: "active", deletedAt: null, user: { status: "active", deletedAt: null } },
+    where,
     include: { user: USER_NAME },
     orderBy: { experienceYears: "desc" },
   });
@@ -65,20 +78,28 @@ export const bookAppointment = async (req, res) => {
   if (!slot) throw new HttpError(400, "Invalid time slot");
   if (!slot.available) throw new HttpError(409, "That slot isn't available, pick another");
 
-  const open = await prisma.appointment.count({
-    where: { patientId: patient.id, status: "booked", date: { gte: parseDay(todayStr()) } },
-  });
+  const openWhere = { patientId: patient.id, status: "booked", date: { gte: parseDay(todayStr()) } };
+  if (req.user.activeOrganizationId) openWhere.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) openWhere.branchId = req.user.activeBranchId;
+
+  const open = await prisma.appointment.count({ where: openWhere });
   if (open >= 10) throw new HttpError(400, "You have too many upcoming appointments");
 
-  const clash = await prisma.appointment.findFirst({
-    where: { patientId: patient.id, date, startMinute: slot.minute, status: { not: "cancelled" } },
-  });
+  const clashWhere = { patientId: patient.id, date, startMinute: slot.minute, status: { not: "cancelled" } };
+  if (req.user.activeOrganizationId) clashWhere.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) clashWhere.branchId = req.user.activeBranchId;
+
+  const clash = await prisma.appointment.findFirst({ where: clashWhere });
   if (clash) throw new HttpError(409, "You already have an appointment at that time");
+
+  const appointmentData = { patientId: patient.id, doctorId: doctor.id, date, startMinute: slot.minute, reason: p.data.reason };
+  if (req.user.activeOrganizationId) appointmentData.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) appointmentData.branchId = req.user.activeBranchId;
 
   let appointment;
   try {
     appointment = await prisma.appointment.create({
-      data: { patientId: patient.id, doctorId: doctor.id, date, startMinute: slot.minute, reason: p.data.reason },
+      data: appointmentData,
       include: DOCTOR_INC,
     });
   } catch (e) {
@@ -93,8 +114,9 @@ export const bookAppointment = async (req, res) => {
 
 export const myAppointments = async (req, res) => {
   const patient = await patientOf(req);
+  const where = patientWhere(patient, req);
   const rows = await prisma.appointment.findMany({
-    where: { patientId: patient.id },
+    where,
     include: DOCTOR_INC,
     orderBy: [{ date: "desc" }, { startMinute: "asc" }],
   });
@@ -103,9 +125,12 @@ export const myAppointments = async (req, res) => {
 
 export const cancelAppointment = async (req, res) => {
   const patient = await patientOf(req);
-  // patientId in the filter is what stops one patient cancelling another patient's booking
+  const where = { id: req.params.id, patientId: patient.id, status: "booked" };
+  if (req.user.activeOrganizationId) where.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) where.branchId = req.user.activeBranchId;
+
   const r = await prisma.appointment.updateMany({
-    where: { id: req.params.id, patientId: patient.id, status: "booked" },
+    where,
     data: { status: "cancelled" },
   });
   if (r.count === 0) throw new HttpError(404, "Booked appointment not found");
@@ -115,8 +140,11 @@ export const cancelAppointment = async (req, res) => {
 
 export const myPrescriptions = async (req, res) => {
   const patient = await patientOf(req);
+  const where = patientWhere(patient, req);
+  where.status = "verified";
+
   const rows = await prisma.prescription.findMany({
-    where: { patientId: patient.id, status: "verified" },
+    where,
     include: RX_INC,
     orderBy: { createdAt: "desc" },
   });
@@ -126,8 +154,10 @@ export const myPrescriptions = async (req, res) => {
 
 export const myInvoices = async (req, res) => {
   const patient = await patientOf(req);
+  const where = patientWhere(patient, req);
+
   const rows = await prisma.invoice.findMany({
-    where: { patientId: patient.id },
+    where,
     include: { items: { orderBy: { position: "asc" } } },
     orderBy: { createdAt: "desc" },
   });

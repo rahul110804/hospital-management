@@ -24,7 +24,8 @@ async function startSession(req, res, user) {
       expiresAt: new Date(Date.now() + REFRESH_MS),
     },
   });
-  setAuthCookies(res, signAccess(user), refresh);
+  setAuthCookies(res, refresh);
+  return signAccess(user);
 }
 
 // Public sign-up creates PATIENTS only. Doctors are created by an admin.
@@ -119,9 +120,9 @@ export const login = async (req, res) => {
     where: { id: user.id },
     data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
-  await startSession(req, res, user);
+  const accessToken = await startSession(req, res, user);
   audit(req, "auth.login", "user", user.id, null, user);
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(user), accessToken });
 };
 
 // Rotating refresh tokens: every refresh retires the old token and issues a new one.
@@ -158,8 +159,8 @@ export const refresh = async (req, res) => {
   }
 
   await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
-  await startSession(req, res, u);
-  res.json({ user: publicUser(u) });
+  const accessToken = await startSession(req, res, u);
+  res.json({ user: publicUser(u), accessToken });
 };
 
 export const logout = async (req, res) => {

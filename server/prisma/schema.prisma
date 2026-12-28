@@ -70,43 +70,137 @@ enum ScanStatus {
   expired
 }
 
-model User {
-  id                String     @id @default(uuid()) @db.Uuid
-  email             String     @unique
-  passwordHash      String     @map("password_hash")
-  name              String
-  role              Role       @default(patient)
-  status            UserStatus @default(active)
-  emailVerifiedAt   DateTime?  @map("email_verified_at") @db.Timestamptz(3)
-  failedLogins      Int        @default(0) @map("failed_logins")
-  lockedUntil       DateTime?  @map("locked_until") @db.Timestamptz(3)
-  lastLoginAt       DateTime?  @map("last_login_at") @db.Timestamptz(3)
-  passwordChangedAt DateTime?  @map("password_changed_at") @db.Timestamptz(3)
-  mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
-  mfaSecret         String?    @map("mfa_secret")
-  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt         DateTime?  @map("deleted_at") @db.Timestamptz(3)
+model Organization {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String       @unique
+  status    ActiveStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  patient             Patient?
-  doctor              Doctor?
-  sessions            Session[]
-  passwordResetTokens PasswordResetToken[]
+  branches          Branch[]
+  organizationUsers OrganizationUser[]
+  patients          Patient[]
+  doctors           Doctor[]
+  appointments      Appointment[]
+  encounters        Encounter[]
+  prescriptions     Prescription[]
+  prescriptionScans PrescriptionScan[]
+  invoices          Invoice[]
+  staff             Staff[]
+  consents          Consent[]
+  auditLogs         AuditLog[]
+
+  @@map("organizations")
+}
+
+model Branch {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  code           String
+  address        String       @default("")
+  phone          String       @default("")
+  status         ActiveStatus @default(active)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userBranches      UserBranch[]
+  patients          Patient[]
+  doctors           Doctor[]
+  appointments      Appointment[]
+  encounters        Encounter[]
+  prescriptions     Prescription[]
+  prescriptionScans PrescriptionScan[]
+  invoices          Invoice[]
+  staff             Staff[]
+  consents          Consent[]
+  auditLogs         AuditLog[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("branches")
+}
+
+model OrganizationUser {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  role           Role     @default(patient)
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([userId])
+  @@index([organizationId])
+  @@map("organization_users")
+}
+
+model UserBranch {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, branchId])
+  @@index([userId])
+  @@index([branchId])
+  @@map("user_branches")
+}
+
+model User {
+  id                   String     @id @default(uuid()) @db.Uuid
+  email                String     @unique
+  passwordHash         String     @map("password_hash")
+  name                 String
+  role                 Role       @default(patient)
+  status               UserStatus @default(active)
+  activeOrganizationId String?    @map("active_organization_id") @db.Uuid
+  activeBranchId       String?    @map("active_branch_id") @db.Uuid
+  emailVerifiedAt      DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  failedLogins         Int        @default(0) @map("failed_logins")
+  lockedUntil          DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt          DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt    DateTime?  @map("password_changed_at") @db.Timestamptz(3)
+  mfaEnabled           Boolean    @default(false) @map("mfa_enabled")
+  mfaSecret            String?    @map("mfa_secret")
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime?  @map("deleted_at") @db.Timestamptz(3)
+
+  patient                 Patient?
+  doctor                  Doctor?
+  sessions                Session[]
+  passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
-  mfaBackupCodes      MfaBackupCode[]
+  mfaBackupCodes          MfaBackupCode[]
+  organizationUsers       OrganizationUser[]
+  userBranches            UserBranch[]
 
   @@map("users")
 }
 
 model Session {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash")
-  userAgent String?   @map("user_agent")
-  ip        String?
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  organizationId String?   @map("organization_id") @db.Uuid
+  branchId       String?   @map("branch_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  userAgent      String?   @map("user_agent")
+  ip             String?
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -161,8 +255,10 @@ model MfaBackupCode {
 
 model Patient {
   id                    String    @id @default(uuid()) @db.Uuid
+  organizationId        String?   @map("organization_id") @db.Uuid
+  branchId              String?   @map("branch_id") @db.Uuid
   userId                String    @unique @map("user_id") @db.Uuid
-  uhidNo                Int       @unique @default(autoincrement()) @map("uhid_no")
+  uhidNo                Int       @default(autoincrement()) @map("uhid_no")
   abhaNumber            String?   @unique @map("abha_number")
   abhaAddress           String?   @map("abha_address")
   dateOfBirth           DateTime? @map("date_of_birth") @db.Date
@@ -177,13 +273,18 @@ model Patient {
   deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(3)
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization  Organization?  @relation(fields: [organizationId], references: [id])
+  branch        Branch?        @relation(fields: [branchId], references: [id])
   allergies     Allergy[]
   appointments  Appointment[]
   encounters    Encounter[]
   prescriptions Prescription[]
+  accessGrants  ClinicalAccessGrant[]
   invoices      Invoice[]
   consents      Consent[]
 
+  @@index([organizationId])
+  @@index([branchId])
   @@map("patients")
 }
 
@@ -203,8 +304,10 @@ model Allergy {
 
 model Doctor {
   id              String       @id @default(uuid()) @db.Uuid
+  organizationId  String?      @map("organization_id") @db.Uuid
+  branchId        String?      @map("branch_id") @db.Uuid
   userId          String       @unique @map("user_id") @db.Uuid
-  registrationNo  String?      @unique @map("registration_no")
+  registrationNo  String?      @map("registration_no")
   specialization  String
   qualifications  String       @default("")
   feePaise        Int          @default(50000) @map("fee_paise")
@@ -217,12 +320,17 @@ model Doctor {
   deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
   user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization  Organization?    @relation(fields: [organizationId], references: [id])
+  branch        Branch?          @relation(fields: [branchId], references: [id])
   schedules     DoctorSchedule[]
   leaves        DoctorLeave[]
   appointments  Appointment[]
   encounters    Encounter[]
   prescriptions Prescription[]
+  accessGrants  ClinicalAccessGrant[]
 
+  @@index([organizationId])
+  @@index([branchId])
   @@map("doctors")
 }
 
@@ -252,31 +360,39 @@ model DoctorLeave {
 }
 
 model Appointment {
-  id          String            @id @default(uuid()) @db.Uuid
-  patientId   String            @map("patient_id") @db.Uuid
-  doctorId    String            @map("doctor_id") @db.Uuid
-  date        DateTime          @db.Date
-  startMinute Int               @map("start_minute")
-  type        AppointmentType   @default(in_person)
-  reason      String            @default("")
-  status      AppointmentStatus @default(booked)
-  tokenNo     Int?              @map("token_no")
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String?           @map("organization_id") @db.Uuid
+  branchId       String?           @map("branch_id") @db.Uuid
+  patientId      String            @map("patient_id") @db.Uuid
+  doctorId       String            @map("doctor_id") @db.Uuid
+  date           DateTime          @db.Date
+  startMinute    Int               @map("start_minute")
+  type           AppointmentType   @default(in_person)
+  reason         String            @default("")
+  status         AppointmentStatus @default(booked)
+  tokenNo        Int?              @map("token_no")
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   patient       Patient        @relation(fields: [patientId], references: [id])
   doctor        Doctor         @relation(fields: [doctorId], references: [id])
+  organization  Organization?  @relation(fields: [organizationId], references: [id])
+  branch        Branch?        @relation(fields: [branchId], references: [id])
   encounter     Encounter?
   prescriptions Prescription[]
   invoices      Invoice[]
 
   @@index([doctorId, date])
   @@index([patientId, date])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("appointments")
 }
 
 model Encounter {
   id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
   patientId      String   @map("patient_id") @db.Uuid
   doctorId       String   @map("doctor_id") @db.Uuid
   appointmentId  String?  @unique @map("appointment_id") @db.Uuid
@@ -287,11 +403,15 @@ model Encounter {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  patient     Patient      @relation(fields: [patientId], references: [id])
-  doctor      Doctor       @relation(fields: [doctorId], references: [id])
-  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  doctor       Doctor        @relation(fields: [doctorId], references: [id])
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  branch       Branch?       @relation(fields: [branchId], references: [id])
 
   @@index([patientId, createdAt])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("encounters")
 }
 
@@ -311,6 +431,8 @@ model Medicine {
 
 model Prescription {
   id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String?   @map("organization_id") @db.Uuid
+  branchId         String?   @map("branch_id") @db.Uuid
   patientId        String    @map("patient_id") @db.Uuid
   doctorId         String    @map("doctor_id") @db.Uuid
   appointmentId    String?   @map("appointment_id") @db.Uuid
@@ -324,15 +446,19 @@ model Prescription {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  patient     Patient            @relation(fields: [patientId], references: [id])
-  doctor      Doctor             @relation(fields: [doctorId], references: [id])
-  appointment Appointment?       @relation(fields: [appointmentId], references: [id])
-  items       PrescriptionItem[]
-  scan        PrescriptionScan?
-  rxAccuracy  RxAccuracy?
+  patient      Patient           @relation(fields: [patientId], references: [id])
+  doctor       Doctor            @relation(fields: [doctorId], references: [id])
+  appointment  Appointment?      @relation(fields: [appointmentId], references: [id])
+  organization Organization?     @relation(fields: [organizationId], references: [id])
+  branch       Branch?           @relation(fields: [branchId], references: [id])
+  items        PrescriptionItem[]
+  scan         PrescriptionScan?
+  rxAccuracy   RxAccuracy?
 
   @@index([patientId, createdAt])
   @@index([doctorId, createdAt])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("prescriptions")
 }
 
@@ -356,62 +482,68 @@ model PrescriptionItem {
 }
 
 model PrescriptionScan {
-  id               String   @id @default(uuid()) @db.Uuid
-  prescriptionId   String   @unique @map("prescription_id") @db.Uuid
+  id               String     @id @default(uuid()) @db.Uuid
+  organizationId   String?    @map("organization_id") @db.Uuid
+  branchId         String?    @map("branch_id") @db.Uuid
+  prescriptionId   String     @unique @map("prescription_id") @db.Uuid
   status           ScanStatus @default(draft)
-  imageUrl         String?  @map("image_url")
-  provider         String   @default("cloudflare")
-  model            String   @default("@cf/meta/llama-3.2-11b-vision-instruct")
+  imageUrl         String?    @map("image_url")
+  provider         String     @default("cloudflare")
+  model            String     @default("@cf/meta/llama-3.2-11b-vision-instruct")
   // Raw AI output stored server-side (never shown raw to patient).
-  rawAiOutput      Json?    @map("raw_ai_output")
-  patientNameMatch Boolean? @map("patient_name_match")
-  confidenceScore  Float?   @map("confidence_score")
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
-  expiresAt        DateTime? @map("expires_at") @db.Timestamptz(3)
+  rawAiOutput      Json?      @map("raw_ai_output")
+  patientNameMatch Boolean?   @map("patient_name_match")
+  confidenceScore  Float?     @map("confidence_score")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  expiresAt        DateTime?  @map("expires_at") @db.Timestamptz(3)
 
-  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  prescription Prescription           @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  organization Organization?         @relation(fields: [organizationId], references: [id])
+  branch       Branch?                @relation(fields: [branchId], references: [id])
   items        PrescriptionScanItem[]
   rxAccuracy   RxAccuracy?
 
   @@index([prescriptionId])
   @@index([status])
   @@index([expiresAt])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("prescription_scans")
 }
 
 model PrescriptionScanItem {
-  id             String  @id @default(uuid()) @db.Uuid
-  scanId         String  @map("scan_id") @db.Uuid
-  name           String
-  dosage         String  @default("")
-  frequency      String  @default("")
-  duration       String  @default("")
-  notes          String  @default("")
-  ocrConfidence  Float?  @map("ocr_confidence")
-  position       Int     @default(0)
+  id            String  @id @default(uuid()) @db.Uuid
+  scanId        String  @map("scan_id") @db.Uuid
+  name          String
+  dosage        String  @default("")
+  frequency     String  @default("")
+  duration      String  @default("")
+  notes         String  @default("")
+  ocrConfidence Float?  @map("ocr_confidence")
+  position      Int     @default(0)
   // Review enforcement fields
-  needsReview    Boolean @default(true) @map("needs_review")
-  userConfirmed  Boolean @default(false) @map("user_confirmed")
-  originalName   String? @map("original_name")
-  editedByUser   Boolean @default(false) @map("edited_by_user")
+  needsReview   Boolean @default(true) @map("needs_review")
+  userConfirmed Boolean @default(false) @map("user_confirmed")
+  originalName  String? @map("original_name")
+  editedByUser  Boolean @default(false) @map("edited_by_user")
 
-  scan           PrescriptionScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  scan PrescriptionScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
 
   @@index([scanId])
   @@map("prescription_scan_items")
 }
 
 model RxAccuracy {
-  id              String   @id @default(uuid()) @db.Uuid
-  scanId          String   @unique @map("scan_id") @db.Uuid
-  prescriptionId  String?  @unique @map("prescription_id") @db.Uuid
+  id             String   @id @default(uuid()) @db.Uuid
+  scanId         String   @unique @map("scan_id") @db.Uuid
+  prescriptionId String?  @unique @map("prescription_id") @db.Uuid
   // Counts compared against the doctor's confirmed review
-  editedCount     Int      @default(0) @map("edited_count")
-  addedCount      Int      @default(0) @map("added_count")
-  removedCount    Int      @default(0) @map("removed_count")
-  matchRate       Float?   @map("match_rate")
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  editedCount    Int      @default(0) @map("edited_count")
+  addedCount     Int      @default(0) @map("added_count")
+  removedCount   Int      @default(0) @map("removed_count")
+  matchRate      Float?   @map("match_rate")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   scan         PrescriptionScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
   prescription Prescription?     @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
@@ -421,32 +553,59 @@ model RxAccuracy {
   @@map("rx_accuracy")
 }
 
-model Invoice {
-  id            String        @id @default(uuid()) @db.Uuid
-  invoiceNo     Int           @unique @default(autoincrement()) @map("invoice_no")
-  patientId     String        @map("patient_id") @db.Uuid
-  appointmentId String?       @map("appointment_id") @db.Uuid
-  totalPaise    Int           @map("total_paise")
-  status        InvoiceStatus @default(pending)
-  paidAt        DateTime?     @map("paid_at") @db.Timestamptz(3)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+model ClinicalAccessGrant {
+  id              String   @id @default(uuid()) @db.Uuid
+  doctorId        String   @map("doctor_id") @db.Uuid
+  patientId       String   @map("patient_id") @db.Uuid
+  grantedByUserId String   @map("granted_by_user_id") @db.Uuid
+  reason          String
+  expiresAt       DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  patient     Patient       @relation(fields: [patientId], references: [id])
-  appointment Appointment?  @relation(fields: [appointmentId], references: [id])
-  items       InvoiceItem[]
-  payments    Payment[]
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, patientId])
+  @@index([expiresAt])
+  @@map("clinical_access_grants")
+}
+
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String?       @map("organization_id") @db.Uuid
+  branchId       String?       @map("branch_id") @db.Uuid
+  invoiceNo      Int           @default(autoincrement()) @map("invoice_no")
+  patientId      String        @map("patient_id") @db.Uuid
+  appointmentId  String?       @map("appointment_id") @db.Uuid
+  totalPaise     Int           @map("total_paise")
+  status         InvoiceStatus @default(pending)
+  paidAt         DateTime?     @map("paid_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  branch       Branch?       @relation(fields: [branchId], references: [id])
+  items        InvoiceItem[]
+  payments     Payment[]
 
   @@index([patientId, createdAt])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("invoices")
 }
 
 model InvoiceItem {
-  id          String @id @default(uuid()) @db.Uuid
-  invoiceId   String @map("invoice_id") @db.Uuid
-  description String
-  amountPaise Int    @map("amount_paise")
-  position    Int    @default(0)
+  id             String @id @default(uuid()) @db.Uuid
+  invoiceId      String @map("invoice_id") @db.Uuid
+  description    String
+  quantity       Int    @default(1)
+  unitPricePaise Int    @default(0) @map("unit_price_paise")
+  taxPaise       Int    @default(0) @map("tax_paise")
+  discountPaise  Int    @default(0) @map("discount_paise")
+  amountPaise    Int    @default(0) @map("amount_paise") // line total = qty*unitPrice + tax - discount
+  position       Int    @default(0)
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
@@ -470,50 +629,70 @@ model Payment {
 }
 
 model Staff {
-  id        String       @id @default(uuid()) @db.Uuid
-  name      String
-  role      String
-  phone     String       @default("")
-  shift     Shift        @default(morning)
-  status    ActiveStatus @default(active)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String?      @map("organization_id") @db.Uuid
+  branchId       String?      @map("branch_id") @db.Uuid
+  name           String
+  role           String
+  phone          String       @default("")
+  shift          Shift        @default(morning)
+  status         ActiveStatus @default(active)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  branch       Branch?       @relation(fields: [branchId], references: [id])
+
+  @@index([organizationId])
+  @@index([branchId])
   @@map("staff")
 }
 
 model Consent {
-  id            String    @id @default(uuid()) @db.Uuid
-  patientId     String    @map("patient_id") @db.Uuid
-  purpose       String
-  policyVersion String    @default("1.0") @map("policy_version")
-  source        String    @default("self")
-  ip            String?
-  grantedAt     DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
-  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String?   @map("organization_id") @db.Uuid
+  branchId       String?   @map("branch_id") @db.Uuid
+  patientId      String    @map("patient_id") @db.Uuid
+  purpose        String
+  policyVersion  String    @default("1.0") @map("policy_version")
+  source         String    @default("self")
+  ip             String?
+  grantedAt      DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
 
-  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  branch       Branch?       @relation(fields: [branchId], references: [id])
 
   @@index([patientId])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("consents")
 }
 
 // No foreign key on actor_id on purpose: logs must outlive users.
 model AuditLog {
-  id        String   @id @default(uuid()) @db.Uuid
-  actorId   String?  @map("actor_id") @db.Uuid
-  actorRole String?  @map("actor_role")
-  action    String
-  entity    String?
-  entityId  String?  @map("entity_id")
-  ip        String?
-  userAgent String?  @map("user_agent")
-  meta      Json?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  actorRole      String?  @map("actor_role")
+  action         String
+  entity         String?
+  entityId       String?  @map("entity_id")
+  ip             String?
+  userAgent      String?  @map("user_agent")
+  meta           Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  branch       Branch?       @relation(fields: [branchId], references: [id])
 
   @@index([createdAt])
   @@index([actorId])
   @@index([entity, entityId])
+  @@index([organizationId])
+  @@index([branchId])
   @@map("audit_logs")
 }
