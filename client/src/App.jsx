@@ -4,9 +4,8 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { GuestRoute, ProtectedRoute } from "./components/ProtectedRoute";
 import { roleHomePath } from "./lib/api";
 import DashboardLayout from "./components/layout/DashboardLayout";
-import Login from "./pages/auth/Login";
+import AuthSplit from "./pages/auth/AuthSplit";
 import Landing from "./pages/Landing";
-import Register from "./pages/auth/Register";
 import VerifyEmail from "./pages/VerifyEmail";
 import ChangePassword from "./pages/ChangePassword";
 import MFASetup from "./pages/MFASetup";
@@ -68,8 +67,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
 
-        <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
-        <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
+        <Route path="/login" element={<GuestRoute><AuthSplit /></GuestRoute>} />
+        <Route path="/register" element={<GuestRoute><AuthSplit /></GuestRoute>} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/mfa-verify" element={<MFAVerify />} />
         <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />

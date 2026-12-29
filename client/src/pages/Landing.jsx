@@ -6,10 +6,10 @@ import { useAuth } from "../context/AuthContext";
 const NAV_LINKS = ["Home", "Features", "Security", "Workflow"];
 
 const KPIS = [
-  { value: "12+", label: "Connected Branches" },
-  { value: "99.4%", label: "OCR Verification Accuracy" },
-  { value: "0", label: "Double-Booked Slots" },
-  { value: "100%", label: "MFA & Audit Traceability" },
+  { value: "Branch-scoped", label: "Multi-tenant routing" },
+  { value: "Doctor-verified", label: "OCR extraction" },
+  { value: "Append-only", label: "Audit log" },
+  { value: "MFA + RBAC", label: "Access control" },
 ];
 
 const OBJECT_POSITIONS = {
@@ -217,9 +217,9 @@ export default function Landing() {
               </p>
 
               <h1 className="font-extrabold uppercase text-white tracking-tight leading-[0.94] text-4xl sm:text-5xl lg:text-6xl xl:text-7xl flex flex-col items-start">
-                <span>HEALTHCARE</span>
-                <span>DESIGNED</span>
-                <span className="flex items-center gap-2">AROUND YOU</span>
+                <span>MULTI-BRANCH</span>
+                <span>CLINICAL</span>
+                <span className="flex items-center gap-2">WORKFLOW</span>
               </h1>
 
               <div className="flex flex-wrap items-center justify-start gap-3 mt-5 lg:mt-7">
@@ -263,12 +263,12 @@ export default function Landing() {
           {/* Bottom Rail — Summary bottom-left, ABDM pill bottom-right */}
           <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 pt-5 mt-auto border-t border-white/10 shrink-0">
             <p className="max-w-md text-left md:text-left text-[13px] md:text-[14px] leading-relaxed text-white/90 font-normal">
-              From multi-branch queues to AI-verified OCR prescriptions, MediSync unifies doctors, administrators, and patients under one calm, audit-ready clinical workflow.
+              MediSync unifies multi-branch scheduling, doctor-verified OCR prescriptions, and immutable care records under one calm, auditable clinical workflow.
             </p>
 
             <div className="inline-flex items-center gap-2 rounded-full bg-white/20 backdrop-blur-md border border-white/25 px-4 py-1.5 text-xs font-medium text-white shadow-sm">
               <ShieldCheck className="h-3.5 w-3.5 text-white/90" />
-              <span>ABDM · HIPAA</span>
+              <span>ABDM-aligned</span>
             </div>
           </div>
         </main>
@@ -319,28 +319,28 @@ export default function Landing() {
           >
             <FeatureCard
               title="Multi-Branch Queues"
-              copy="Real-time slot syncing across 12+ branches with zero double-bookings."
+              copy="Branch-scoped slot syncing and conflict-free scheduling across clinics."
               image="/card-1.png"
               imageAlt="Multi-branch clinic queue"
               objectPosition="[50%_30%]"
             />
             <FeatureCard
-              title="AI-Verified OCR"
-              copy="Structured prescription extraction with confidence flags and doctor sign-off."
+              title="Doctor-Verified OCR"
+              copy="AI-assisted extraction with mandatory clinician review and sign-off."
               image="/card-2.png"
               imageAlt="OCR prescription scanning"
               objectPosition="[40%_25%]"
             />
             <FeatureCard
-              title="Role-Aware Portals"
-              copy="Dedicated, audit-logged workspaces for Admins, Doctors, and Patients."
+              title="RBAC + Audit Logs"
+              copy="Role-scoped workspaces with append-only, break-glass audit trails."
               image="/card-3.png"
               imageAlt="Role-based dashboards"
               objectPosition="[60%_35%]"
             />
             <FeatureCard
               title="Unified Records"
-              copy="Encrypted visit histories, diagnostics, and follow-ups in one timeline."
+              copy="Encrypted visit histories, lab attachments, and follow-ups in one timeline."
               image="/card-4.png"
               imageAlt="Unified patient timeline"
               objectPosition="[70%_40%]"
@@ -360,32 +360,37 @@ export default function Landing() {
           {
             num: "1",
             title: "Intake & Triage",
-            desc: "Patient arrival, symptom capture, and initial branch routing across connected clinics.",
-            metric: "< 60s check-in",
+            desc: "Arrival capture, symptom intake, and branch routing across connected clinics.",
+            metric: "Branch-scoped",
+
           },
           {
             num: "2",
             title: "Slot & Branch Sync",
-            desc: "Real-time queue balancing across branches with zero double-booked appointments.",
-            metric: "12+ branches",
+            desc: "Conflict-free scheduling and queue balancing across connected clinics.",
+            metric: "Multi-tenant",
+
           },
           {
             num: "3",
             title: "OCR Prescription Check",
-            desc: "Structured extraction, dosage and confidence flags, and clinician sign-off.",
-            metric: "99.4% target",
+            desc: "AI-assisted extraction with dosage flags and mandatory clinician sign-off.",
+            metric: "Human-in-the-loop",
+
           },
           {
             num: "4",
             title: "Unified Record & Follow-Up",
             desc: "Past consults, lab PDFs, and scheduled recalls in one audit-ready view.",
-            metric: "Immutable log",
+            metric: "Audit-ready",
+
           },
           {
             num: "5",
             title: "Care Continuity & Discharge",
             desc: "Medication reconciliation, referral handoffs, and proactive recovery check-ins.",
-            metric: "Zero-gap handoff",
+            metric: "Break-glass logged",
+
           },
         ];
 
@@ -554,12 +559,13 @@ export default function Landing() {
               <p className="text-[14px] leading-relaxed text-[#0F2942]/70 mb-8 max-w-lg">
                 MediSync is architected for compliance from the ground up—role-scoped
                 route guards, MFA-protected sessions, and immutable action logs so
-                every clinical event is traceable. ABDM and HIPAA alignment is
+                every clinical event is traceable. ABDM alignment is
                 treated as architectural readiness, not a marketing claim.
+
               </p>
               <div className="inline-flex items-center gap-2 rounded-full bg-[#0F2942]/10 border border-[#0F2942]/20 px-4 py-1.5 text-[11px] font-medium text-[#0F2942]/90 uppercase tracking-wider">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>ABDM · HIPAA</span>
+                <span>ABDM-aligned</span>
               </div>
             </div>
 
@@ -616,66 +622,83 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* ===================== Role Entry & Closing CTA Band ===================== */}
-      <section id="cta" className="relative w-full bg-[#F4F6F8] overflow-hidden">
-        <div className="relative z-10 px-6 md:px-10 py-16 lg:py-20 max-w-[1300px] mx-auto">
-          <div className="relative rounded-3xl border border-[#0F2942]/20 bg-[#FAFBFD] p-8 md:p-12 lg:p-16 overflow-hidden">
-            {/* Accent rail */}
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-[#0F2942]" />
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
-              <div className="flex-1 max-w-[520px]">
-                <p className="text-[10px] md:text-[11px] uppercase tracking-[0.16em] text-[#0F2942]/70 font-semibold mb-3">
-                  READY TO GET STARTED?
-                </p>
-                <h3 className="font-extrabold uppercase text-[#0F2942] tracking-tight leading-[0.96] text-2xl sm:text-3xl mb-4">
-                  One platform, every role.
+      {/* ===================== CTA + Footer band ===================== */}
+      <div className="relative w-full bg-[#F1F5F9] overflow-x-clip">
+        <div className="max-w-[1280px] mx-auto px-6 lg:px-10 pt-10 lg:pt-14">
+          <div className="rounded-3xl bg-[#0F2942] px-7 py-10 sm:px-12 sm:py-14 lg:px-16 lg:py-16 border border-white/15">
+            <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] lg:items-center gap-10 lg:gap-12">
+              <div>
+                <h3 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight leading-[1.08] text-white">
+                  Bring every branch onto one calm workflow.
                 </h3>
-                <p className="text-[14px] leading-relaxed text-[#0F2942]/70 mb-6">
-                  Sign up and be routed automatically to your workspace—`/patient`,
-                  `/doctor`, or `/admin`—based on your role.
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-md mt-4">
+                  Connected branch scheduling, verified OCR prescriptions, and immutable care records — built for multi-branch hospitals.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-start sm:items-end gap-4 sm:justify-end">
-                <Link
-                  to="/register"
-                  className="rounded-full bg-[#141619] border border-white/20 text-white px-6 sm:px-8 py-3.5 text-sm font-semibold uppercase tracking-wider flex items-center gap-2 hover:bg-[#141619]/90 active:scale-[0.98]"
-                  style={{ transition: motionTransition }}
-                >
-                  <span>CREATE ACCOUNT</span>
-                  <Calendar className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/login"
-                  className="rounded-full border border-[#0F2942]/30 bg-white text-[#0F2942] px-6 sm:px-8 py-3.5 text-sm font-semibold uppercase tracking-wider flex items-center gap-2 hover:bg-[#0F2942]/5 active:scale-[0.98]"
-                  style={{ transition: motionTransition }}
-                >
-                  <span>SIGN IN TO PORTAL</span>
-                  <Search className="h-4 w-4" />
-                </Link>
+              <div>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <a
+                    href="#contact"
+                    className="inline-flex items-center justify-center rounded-full bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#0F2942] font-semibold text-sm px-7 py-3 shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                  >
+                    Book a Walkthrough
+                  </a>
+                  <a
+                    href="#workflow"
+                    className="inline-flex items-center justify-center rounded-full bg-white/10 border border-white/15 text-white font-semibold text-sm px-7 py-3 shrink-0 transition-colors hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                  >
+                    Explore Workflow
+                  </a>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-4">
+                  Multi-branch routing · OCR sign-off · Immutable audit log
+                </p>
               </div>
             </div>
           </div>
         </div>
-      </section>
 
-      {/* ===================== Minimal Footer ===================== */}
-      <footer className="relative w-full bg-[#0F2942] text-white/80 border-t border-white/10">
-        <div className="relative z-10 px-6 md:px-10 py-10 lg:py-12 max-w-[1300px] mx-auto">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <span className="font-sans text-xl font-bold tracking-tight text-white">MediSync</span>
-              <span className="text-[12px] text-white/50">· Clinical platform for multi-branch hospitals</span>
+        <footer aria-label="Site footer" className="max-w-[1280px] mx-auto px-6 lg:px-10 pt-14 pb-12 lg:pt-16 lg:pb-14">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-10 lg:gap-16">
+            <div className="max-w-xs">
+              <span className="text-[#0F2942] font-extrabold text-2xl tracking-tight">MediSync</span>
+              <p className="text-sm text-slate-600 mt-3 leading-relaxed">
+                Connected branch scheduling, verified OCR prescriptions, and immutable care records.
+              </p>
             </div>
-            <nav className="hidden md:flex items-center gap-8 text-[13px]">
-              <Link to="#features" className="text-white/70 hover:text-white transition-colors">Features</Link>
-              <Link to="#workflow" className="text-white/70 hover:text-white transition-colors">Workflow</Link>
-              <Link to="#security" className="text-white/70 hover:text-white transition-colors">Security</Link>
-              <Link to="/login" className="text-white/70 hover:text-white transition-colors">Sign In</Link>
-              <Link to="/register" className="text-white/70 hover:text-white transition-colors">Get Started</Link>
-            </nav>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 sm:gap-12 lg:gap-16">
+              <div>
+                <h4 className="text-[#0F2942] font-extrabold text-sm mb-3">Platform</h4>
+                <ul className="space-y-2 text-sm text-slate-700 font-semibold">
+                  <li><Link to="#features" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Features</Link></li>
+                  <li><Link to="#workflow" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Workflow</Link></li>
+                  <li><Link to="#security" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Security</Link></li>
+                </ul>
+              </div>
+              <div>
+                <h4 className="text-[#0F2942] font-extrabold text-sm mb-3">Support</h4>
+                <ul className="space-y-2 text-sm text-slate-700 font-semibold">
+                  <li><a href="#contact" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Contact</a></li>
+                  <li><Link to="/login" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Sign In</Link></li>
+                  <li><Link to="/register" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Get Started</Link></li>
+                </ul>
+              </div>
+              <div>
+                <h4 className="text-[#0F2942] font-extrabold text-sm mb-3">Legal</h4>
+                <ul className="space-y-2 text-sm text-slate-700 font-semibold">
+                  <li><a href="#contact" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Privacy Policy</a></li>
+                  <li><a href="#contact" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Terms of Service</a></li>
+                  <li><a href="#contact" className="hover:text-[#0F2942] focus:text-[#38BDF8]">Cookies</a></li>
+                </ul>
+              </div>
+            </div>
           </div>
-        </div>
-      </footer>
+          <div className="border-t border-slate-200/80 mt-10 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="tabular-nums">© 2026 MediSync. All rights reserved.</span>
+            <span>Clinical Precision · Human Care</span>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
