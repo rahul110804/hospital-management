@@ -10,6 +10,14 @@ import { USER_SEL, RX_INC, presentAppointment, presentRx, presentPatient } from 
 
 const PATIENT_INC = { patient: { include: { user: USER_SEL } } };
 
+// Build tenant-scoped where clause for doctor
+const doctorWhere = (doctor, req) => {
+  const where = { doctorId: doctor.id };
+  if (req.user.activeOrganizationId) where.organizationId = req.user.activeOrganizationId;
+  if (req.user.activeBranchId) where.branchId = req.user.activeBranchId;
+  return where;
+};
+
 export const stats = async (req, res) => {
   const doctor = await doctorOf(req);
   const today = parseDay(todayStr());

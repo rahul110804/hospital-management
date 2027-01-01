@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { authenticator } from "otplib";
 import QRCode from "qrcode";
 import { prisma } from "../config/prisma.js";
+import { ensureTenantContext } from "../utils/tenant.js";
 import { env } from "../config/env.js";
 import { hashToken, verifyAccess } from "../utils/tokens.js";
 import { firstError } from "../utils/validators.js";
@@ -252,9 +253,14 @@ export const verifyMfaLogin = async (req, res) => {
     },
   });
 
-  setAuthCookies(res, signAccess(user), refresh);
+  const fullUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { id: true, name: true, email: true, role: true, activeOrganizationId: true, activeBranchId: true },
+  });
+  await ensureTenantContext(fullUser);
+  setAuthCookies(res, signAccess(fullUser), refresh);
 
   audit(req, "auth.mfa_login", "user", userId, { backupUsed: usedBackup }, user);
 
-  res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+  res.json({ user: { id: fullUser.id, name: fullUser.name, email: fullUser.email, role: fullUser.role, activeOrganizationId: fullUser.activeOrganizationId, activeBranchId: fullUser.activeBranchId }, accessToken: signAccess(fullUser) });
 };

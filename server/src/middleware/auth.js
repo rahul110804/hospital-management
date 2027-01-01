@@ -1,5 +1,6 @@
 import { prisma } from "../config/prisma.js";
 import { verifyAccess } from "../utils/tokens.js";
+import { ensureTenantContext } from "../utils/tenant.js";
 
 export const protect = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -30,6 +31,16 @@ export const protect = async (req, res, next) => {
 
     const { passwordChangedAt, ...safe } = user;
     req.user = safe;
+
+    // Auto-select the default org/branch when the account has none yet (or a
+    // stale one). Persists to User so /auth/me and the dashboard keep working.
+    if (!user.activeOrganizationId || !user.activeBranchId) {
+      try {
+        req.user = await ensureTenantContext(user);
+      } catch {
+        // Best effort: still fall through with whatever context exists.
+      }
+    }
 
     // Check header override for active tenant/branch context if provided
     const orgHeader = req.headers["x-organization-id"];
@@ -70,6 +81,7 @@ export const allow = (...roles) => (req, res, next) =>
 // Tenant context middleware: ensures activeOrganizationId is present
 export const requireTenant = (req, res, next) => {
   if (req.user.role === "admin") return next(); // Admins can manage across or select tenant
+
   if (!req.user.activeOrganizationId) {
     return res.status(403).json({ message: "Active organization context required. Please select a hospital/organization." });
   }

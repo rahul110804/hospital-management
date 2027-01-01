@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -59,7 +59,7 @@ const SETTINGS_NAV = {
 };
 
 export default function DashboardLayout({ children }) {
-  const { user, logout, switchContext } = useAuth();
+  const { user, logout, switchContext, activeOrganizationId, activeBranchId } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [orgs, setOrgs] = useState([]);
@@ -67,6 +67,14 @@ export default function DashboardLayout({ children }) {
   const [selectedOrg, setSelectedOrg] = useState(user?.activeOrganizationId ?? null);
   const [selectedBranch, setSelectedBranch] = useState(user?.activeBranchId ?? null);
   const [switching, setSwitching] = useState(false);
+
+  // Keep local selects in sync with auth context (reacts to context changes).
+  useEffect(() => {
+    setSelectedOrg(activeOrganizationId ?? null);
+  }, [activeOrganizationId]);
+  useEffect(() => {
+    setSelectedBranch(activeBranchId ?? null);
+  }, [activeBranchId]);
 
   const loadOrgs = useCallback(async () => {
     if (user?.role !== "admin") return;
@@ -279,7 +287,15 @@ export default function DashboardLayout({ children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+          {!activeOrganizationId && user?.role !== "admin" && (
+            <div className="mb-6 rounded-2xl border border-[#7b3fe4]/30 bg-[#7b3fe4]/10 p-5 text-sm text-white/80">
+              <p className="font-semibold text-white mb-1">Select Hospital / Organization</p>
+              <p className="text-white/60">Please choose a hospital/organization to continue. Contact your administrator if none are available.</p>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

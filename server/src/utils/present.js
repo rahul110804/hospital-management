@@ -42,6 +42,8 @@ export const presentDoctor = (d) =>
     status: d.status,
     organizationId: d.organizationId,
     branchId: d.branchId,
+    organizationName: d.organization?.name || null,
+    branchName: d.branch?.name || null,
   };
 
 export const presentPatient = (p) =>

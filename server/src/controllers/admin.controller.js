@@ -124,7 +124,7 @@ export const switchContext = async (req, res) => {
 /* ---------------- doctors ---------------- */
 const doctorCreate = z.object({
   organizationId: z.string().uuid("Organization is required"),
-  branchId: z.string().uuid().optional(),
+  branchId: z.preprocess((v) => (v === "" ? null : v), z.string().uuid().optional()),
   name: nameSchema,
   email: emailSchema,
   password: passwordSchema,
@@ -143,6 +143,8 @@ const doctorUpdate = z.object({
   fees: money.optional(),
   experience: z.coerce.number().int().min(0).max(70).optional(),
   status: activeEnum.optional(),
+  organizationId: z.string().uuid().optional(),
+  branchId: z.preprocess((v) => (v === "" ? null : v), z.string().uuid().nullable().optional()),
 });
 
 export const listDoctors = async (req, res) => {
@@ -155,7 +157,7 @@ export const listDoctors = async (req, res) => {
 
   const doctors = await prisma.doctor.findMany({
     where,
-    include: { user: USER_SEL },
+    include: { user: USER_SEL, organization: true, branch: true },
     orderBy: { createdAt: "desc" },
   });
   res.json({ doctors: doctors.map(presentDoctor) });
@@ -204,7 +206,7 @@ export const createDoctor = async (req, res) => {
         }
       })
     },
-    include: { doctor: { include: { user: USER_SEL } } },
+    include: { doctor: { include: { user: USER_SEL, organization: true, branch: true } } },
   });
 
   audit(req, "admin.doctor.create", "doctor", user.doctor.id);
@@ -225,7 +227,7 @@ export const updateDoctor = async (req, res) => {
   });
   if (!doctor) throw new HttpError(404, "Doctor not found");
 
-  const { name, fees, experience, registrationNo, ...rest } = p.data;
+  const { name, fees, experience, registrationNo, organizationId, branchId, ...rest } = p.data;
   const updated = await prisma.doctor.update({
     where: { id: doctor.id },
     data: {
@@ -233,12 +235,49 @@ export const updateDoctor = async (req, res) => {
       ...(fees !== undefined && { feePaise: toPaise(fees) }),
       ...(experience !== undefined && { experienceYears: experience }),
       ...(registrationNo !== undefined && { registrationNo: registrationNo || null }),
+      ...(organizationId !== undefined && {
+        organization: { connect: { id: organizationId } },
+      }),
+      ...(branchId !== undefined && {
+        branch: branchId ? { connect: { id: branchId } } : { disconnect: true },
+      }),
       ...(name && { user: { update: { name } } }),
     },
-    include: { user: USER_SEL },
+    include: { user: USER_SEL, organization: true, branch: true },
   });
 
-  audit(req, "admin.doctor.update", "doctor", doctor.id, { fields: Object.keys(p.data) });
+  // Keep user active tenant in sync when org/branch is reassigned.
+  if (organizationId !== undefined || branchId !== undefined) {
+    await prisma.user.update({
+      where: { id: doctor.userId },
+      data: {
+        ...(organizationId !== undefined && { activeOrganizationId: organizationId }),
+        ...(branchId !== undefined && { activeBranchId: branchId || null }),
+      },
+    });
+  }
+
+  // Persist membership rows when (re)assigning organization/branch.
+  if (organizationId !== undefined) {
+    await prisma.organizationUser.upsert({
+      where: { userId_organizationId: { userId: doctor.userId, organizationId } },
+      update: { isDefault: true },
+      create: { userId: doctor.userId, organizationId, role: "doctor", isDefault: true },
+    });
+  }
+  if (branchId !== undefined && branchId !== null) {
+    await prisma.userBranch.upsert({
+      where: { userId_branchId: { userId: doctor.userId, branchId } },
+      update: { isDefault: true },
+      create: { userId: doctor.userId, branchId, isDefault: true },
+    });
+  }
+
+  audit(req, "admin.doctor.update", "doctor", doctor.id, {
+    fields: Object.keys(p.data),
+    organizationId: organizationId !== undefined ? organizationId : undefined,
+    branchId: branchId !== undefined ? branchId : undefined,
+  });
   res.json({ doctor: presentDoctor(updated) });
 };
 
@@ -337,13 +376,15 @@ export const createPatient = async (req, res) => {
           bloodGroup: d.bloodGroup ?? "",
           phone: d.phone ?? "",
           address: d.address ?? "",
-          consents: { create: {
-            organizationId: orgId,
-            branchId: branchId || null,
-            purpose: "care_and_records",
-            source: "admin_on_behalf",
-            ip: req.ip
-          } },
+          consents: {
+            create: {
+              organizationId: orgId,
+              branchId: branchId || null,
+              purpose: "care_and_records",
+              source: "admin_on_behalf",
+              ip: req.ip
+            }
+          },
         },
       },
       organizationUsers: {
@@ -827,21 +868,23 @@ export const listAccessGrants = async (req, res) => {
   const grantedByUsers = await prisma.user.findMany({ where: { id: { in: grantedByIds } }, select: { id: true, name: true, email: true } });
   const grantedByNames = Object.fromEntries(grantedByUsers.map((u) => [u.id, u]));
 
-  res.json({ grants: grants.map((g) => ({
-    id: g.id,
-    patientId: g.patientId,
-    patientName: g.patient?.user?.name || "Unknown",
-    patientEmail: g.patient?.user?.email || "Unknown",
-    doctorId: g.doctorId,
-    doctorName: g.doctor?.user?.name || "Unknown",
-    doctorEmail: g.doctor?.user?.email || "Unknown",
-    grantedBy: grantedByNames[g.grantedByUserId]?.name || "Unknown",
-    grantedByEmail: grantedByNames[g.grantedByUserId]?.email || "Unknown",
-    reason: g.reason,
-    expiresAt: g.expiresAt,
-    active: g.expiresAt > new Date(),
-    createdAt: g.createdAt,
-  })) });
+  res.json({
+    grants: grants.map((g) => ({
+      id: g.id,
+      patientId: g.patientId,
+      patientName: g.patient?.user?.name || "Unknown",
+      patientEmail: g.patient?.user?.email || "Unknown",
+      doctorId: g.doctorId,
+      doctorName: g.doctor?.user?.name || "Unknown",
+      doctorEmail: g.doctor?.user?.email || "Unknown",
+      grantedBy: grantedByNames[g.grantedByUserId]?.name || "Unknown",
+      grantedByEmail: grantedByNames[g.grantedByUserId]?.email || "Unknown",
+      reason: g.reason,
+      expiresAt: g.expiresAt,
+      active: g.expiresAt > new Date(),
+      createdAt: g.createdAt,
+    }))
+  });
 };
 
 export const createAccessGrant = async (req, res) => {
@@ -924,15 +967,17 @@ export const listBreakGlassAccess = async (req, res) => {
     take: 500,
   });
 
-  res.json({ logs: logs.map((l) => ({
-    id: l.id,
-    at: l.createdAt,
-    actor: l.actor?.name || l.actorId || "Anonymous",
-    actorEmail: l.actor?.email || "Unknown",
-    action: l.action,
-    entity: l.entity,
-    entityId: l.entityId,
-    meta: l.meta,
-    ip: l.ip,
-  })) });
+  res.json({
+    logs: logs.map((l) => ({
+      id: l.id,
+      at: l.createdAt,
+      actor: l.actor?.name || l.actorId || "Anonymous",
+      actorEmail: l.actor?.email || "Unknown",
+      action: l.action,
+      entity: l.entity,
+      entityId: l.entityId,
+      meta: l.meta,
+      ip: l.ip,
+    }))
+  });
 };

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Pencil, Plus, Stethoscope, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Stethoscope, Trash2, X, Building2, GitBranch } from "lucide-react";
 import api, { errMsg } from "../../lib/api";
 import PageHeader from "../../components/ui/PageHeader";
 import Spinner from "../../components/ui/Spinner";
@@ -15,11 +15,13 @@ const emptyForm = {
   fees: 500,
   experience: 0,
   status: "active",
+  organizationId: "",
+  branchId: "",
 };
 
 const fromRow = (d) => ({
-  name: d.name || "",
-  email: d.email || "",
+  name: d.user?.name || d.name || "",
+  email: d.user?.email || d.email || "",
   password: "",
   phone: d.phone || "",
   specialization: d.specialization || "",
@@ -27,6 +29,8 @@ const fromRow = (d) => ({
   fees: d.fees ?? 500,
   experience: d.experience ?? 0,
   status: d.status || "active",
+  organizationId: d.organizationId || "",
+  branchId: d.branchId || "",
 });
 
 const fields = [
@@ -47,6 +51,9 @@ export default function Doctors() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [orgs, setOrgs] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [modalBranches, setModalBranches] = useState([]);
 
   const loadDoctors = async () => {
     setLoading(true);
@@ -63,6 +70,35 @@ export default function Doctors() {
   useEffect(() => {
     loadDoctors();
   }, []);
+
+  // Load organizations for the modal selectors.
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get("/admin/organizations");
+        setOrgs(data.organizations || []);
+      } catch {
+        setOrgs([]);
+      }
+    })();
+  }, []);
+
+  // Load branches whenever the selected org changes in the modal.
+  useEffect(() => {
+    const orgId = form.organizationId;
+    if (!orgId) { setModalBranches([]); return; }
+    (async () => {
+      try {
+        const { data } = await api.get("/admin/branches", { params: { organizationId: orgId } });
+        setModalBranches(data.branches || []);
+      } catch {
+        setModalBranches([]);
+      }
+    })();
+  }, [form.organizationId]);
+
+  const orgName = (id) => orgs.find((o) => o.id === id)?.name || (doctors.find((d) => d.organizationId === id)?.organizationName) || "—";
+  const branchName = (id) => modalBranches.find((b) => b.id === id)?.name || branches.find((b) => b.id === id)?.name || "—";
 
   const openCreate = () => {
     setEditingId(null);
@@ -86,13 +122,15 @@ export default function Doctors() {
     e.preventDefault();
     setSaving(true);
     try {
+      const payload = { ...form };
+      if (!payload.organizationId) { toast.error("Organization is required"); setSaving(false); return; }
       if (editingId) {
-        const { email, password, ...updatePayload } = form;
+        const { email, password, ...updatePayload } = payload;
         const { data } = await api.put(`/admin/doctors/${editingId}`, updatePayload);
         setDoctors((prev) => prev.map((item) => (item.id === editingId ? data.doctor : item)));
         toast.success("Doctor updated");
       } else {
-        const { data } = await api.post("/admin/doctors", form);
+        const { data } = await api.post("/admin/doctors", payload);
         setDoctors((prev) => [data.doctor, ...prev]);
         toast.success("Doctor created");
       }
@@ -144,6 +182,7 @@ export default function Doctors() {
               <tr className="border-b border-white/10 text-xs font-mono uppercase text-slate-400 bg-white/[0.02]">
                 <th className="py-3 px-4">Doctor</th>
                 <th className="py-3 px-4">Specialization</th>
+                <th className="py-3 px-4">Organization / Branch</th>
                 <th className="py-3 px-4">Reg. No.</th>
                 <th className="py-3 px-4">Exp.</th>
                 <th className="py-3 px-4">Fee</th>
@@ -155,20 +194,31 @@ export default function Doctors() {
               {doctors.map((doc) => (
                 <tr key={doc.id} className="hover:bg-white/[0.02]">
                   <td className="py-3 px-4">
-                    <div className="font-medium text-white">{doc.name}</div>
-                    <div className="text-xs text-slate-400">{doc.email}</div>
+                    <div className="font-medium text-white">{doc.user?.name || doc.name || "—"}</div>
+                    <div className="text-xs text-slate-400">{doc.user?.email || doc.email || ""}</div>
                   </td>
                   <td className="py-3 px-4 text-slate-200">{doc.specialization}</td>
+                  <td className="py-3 px-4">
+                    <div className="flex flex-col gap-1">
+                      <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-[#7b3fe4]/15 text-[#a77bff] border border-[#7b3fe4]/30">
+                        <Building2 className="h-3 w-3" /> {doc.organizationName || orgName(doc.organizationId) || "—"}
+                      </span>
+                      {doc.branchId && (
+                        <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-[#00f0ff]/10 text-[#00f0ff] border border-[#00f0ff]/30">
+                          <GitBranch className="h-3 w-3" /> {doc.branchName || "—"}
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3 px-4 font-mono text-xs text-slate-400">{doc.registrationNo || "—"}</td>
                   <td className="py-3 px-4 text-slate-300">{doc.experience ?? 0} yrs</td>
                   <td className="py-3 px-4 font-mono text-xs text-[#00f0ff]">₹{doc.fees ?? 0}</td>
                   <td className="py-3 px-4">
                     <span
-                      className={`inline-block text-xs font-mono px-2.5 py-0.5 rounded-full border ${
-                        doc.status === "active"
+                      className={`inline-block text-xs font-mono px-2.5 py-0.5 rounded-full border ${doc.status === "active"
                           ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
                           : "bg-slate-500/10 text-slate-400 border-slate-500/30"
-                      }`}
+                        }`}
                     >
                       {doc.status || "active"}
                     </span>
@@ -226,6 +276,36 @@ export default function Doctors() {
                     />
                   </div>
                 ))}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Organization <span className="text-slate-500">(required)</span></label>
+                <select
+                  value={form.organizationId}
+                  onChange={(e) => setForm((prev) => ({ ...prev, organizationId: e.target.value, branchId: "" }))}
+                  required
+                  className="w-full rounded-xl border border-white/10 bg-[#0a0a0f] px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#00f0ff]"
+                >
+                  <option value="">Select organization</option>
+                  {orgs.map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1">Branch <span className="text-slate-500">(optional)</span></label>
+                <select
+                  value={form.branchId}
+                  onChange={(e) => setForm((prev) => ({ ...prev, branchId: e.target.value }))}
+                  disabled={!form.organizationId}
+                  className="w-full rounded-xl border border-white/10 bg-[#0a0a0f] px-3.5 py-2 text-sm text-white focus:outline-none focus:border-[#00f0ff] disabled:opacity-50"
+                >
+                  <option value="">All branches / none</option>
+                  {modalBranches.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name} ({b.code})</option>
+                  ))}
+                </select>
+              </div>
 
               {editingId && (
                 <div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CalendarCheck, FileText, Receipt, CalendarPlus } from "lucide-react";
+import { CalendarCheck, FileText, Receipt, CalendarPlus, RefreshCw } from "lucide-react";
 import api, { errMsg } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { inr, fmtDate } from "../../lib/format";
@@ -12,11 +12,45 @@ import Hero from "../../components/ui/Hero";
 export default function PatientDashboard() {
   const { user } = useAuth();
   const [d, setD] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = async (signal) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const r = await api.get("/patient/stats", signal ? { signal } : {});
+      setD(r.data);
+    } catch (e) {
+      if (signal?.aborted) return;
+      setError(errMsg(e));
+      toast.error(errMsg(e));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    api.get("/patient/stats").then((r) => setD(r.data)).catch((e) => toast.error(errMsg(e)));
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
   }, []);
 
+  if (loading) return <Spinner />;
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4 text-white/60">
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => load()}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl border border-line hover:border-cyan-electric hover:text-cyan-electric transition"
+        >
+          <RefreshCw size={16} /> Retry
+        </button>
+      </div>
+    );
+  }
   if (!d) return <Spinner />;
   const n = d.next;
 

@@ -4,13 +4,14 @@ import { hashPassword, verifyPassword, dummyCompare } from "../utils/passwords.j
 import { signAccess, newRefreshToken, hashToken, setAuthCookies, clearAuthCookies } from "../utils/tokens.js";
 import { nameSchema, emailSchema, passwordSchema, firstError } from "../utils/validators.js";
 import { audit } from "../utils/audit.js";
+import { ensureTenantContext } from "../utils/tenant.js";
 
 const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const REUSE_GRACE_MS = 10 * 1000;
 
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role });
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, activeOrganizationId: u.activeOrganizationId ?? null, activeBranchId: u.activeBranchId ?? null });
 const agent = (req) => (req.get("user-agent") || "").slice(0, 255);
 
 async function startSession(req, res, user) {
@@ -120,6 +121,7 @@ export const login = async (req, res) => {
     where: { id: user.id },
     data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
+  await ensureTenantContext(user);
   const accessToken = await startSession(req, res, user);
   audit(req, "auth.login", "user", user.id, null, user);
   res.json({ user: publicUser(user), accessToken });
@@ -159,6 +161,7 @@ export const refresh = async (req, res) => {
   }
 
   await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+  await ensureTenantContext(u);
   const accessToken = await startSession(req, res, u);
   res.json({ user: publicUser(u), accessToken });
 };

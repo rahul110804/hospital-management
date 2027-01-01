@@ -1,8 +1,13 @@
 import axios from "axios";
+
 import {
   getAccessToken,
+  setAccessToken,
+  clearAccessToken,
+  clearTenantContext,
   getActiveOrganizationId,
   getActiveBranchId,
+  setUser as setAuthUser,
 } from "../context/AuthContext";
 
 const api = axios.create({
@@ -13,20 +18,20 @@ const api = axios.create({
   },
 });
 
-// Request interceptor: attach Authorization: Bearer <accessToken> and tenant context headers
 api.interceptors.request.use((config) => {
   const token = getAccessToken();
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+
   const orgId = getActiveOrganizationId();
   const branchId = getActiveBranchId();
+
   if (orgId) {
     config.headers["x-organization-id"] = orgId;
   }
   if (branchId) {
     config.headers["x-branch-id"] = branchId;
   }
+
   return config;
 });
 
@@ -48,12 +53,35 @@ api.interceptors.response.use(
     if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
       try {
-        refreshingPromise = refreshingPromise || api.post("/auth/refresh");
-        await refreshingPromise;
-        refreshingPromise = null;
+        if (!refreshingPromise) {
+          refreshingPromise = api
+            .post("/auth/refresh")
+            .then((res) => {
+              const nextToken = res.data?.accessToken ?? null;
+              if (nextToken) setAccessToken(nextToken);
+              return nextToken;
+            })
+            .finally(() => {
+              refreshingPromise = null;
+            });
+        }
+        const nextToken = await refreshingPromise;
+        if (nextToken) {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${nextToken}`;
+        }
+        // Re-apply tenant context based on current auth state.
+        const orgId = getActiveOrganizationId();
+        const branchId = getActiveBranchId();
+        if (orgId) originalRequest.headers["x-organization-id"] = orgId;
+        else delete originalRequest.headers["x-organization-id"];
+        if (branchId) originalRequest.headers["x-branch-id"] = branchId;
+        else delete originalRequest.headers["x-branch-id"];
         return api(originalRequest);
       } catch (refreshError) {
-        refreshingPromise = null;
+        clearAccessToken();
+        clearTenantContext();
+        setAuthUser(null);
         return Promise.reject(refreshError);
       }
     }
